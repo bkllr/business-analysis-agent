@@ -31,4 +31,11 @@ __pycache__/
 Thumbs.db
 
 # Server reports output
-server/reports/output/
+server/storage/reports/
+
+# Environment variables (keep .env.example)
+.env
+
+# Test scripts
+test_login.py
+reset_passwords.py
