@@ -1,0 +1,168 @@
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "list": [
+      {
+        "id": 1, "code": "REV_TOTAL", "name": "营业收入", "unit": "亿元",
+        "category_code": "REV", "category_name": "收入类",
+        "source_desc": "来源：business_revenue 表，每日凌晨T+1更新",
+        "calc_expression": "SUM(revenue_amount) WHERE biz_type='ALL'",
+        "data_source": "business_revenue",
+        "department": "财务部", "last_update_time": "2026-06-18", "status": "active"
+      },
+      {
+        "id": 2, "code": "REV_CLOUD", "name": "云业务收入", "unit": "亿元",
+        "category_code": "REV", "category_name": "收入类",
+        "source_desc": "来源：business_revenue 表，云业务细分",
+        "calc_expression": "SUM(revenue_amount) WHERE biz_type='CLOUD'",
+        "data_source": "business_revenue",
+        "department": "云网事业部", "last_update_time": "2026-06-18", "status": "active"
+      },
+      {
+        "id": 3, "code": "REV_IDC", "name": "IDC业务收入", "unit": "亿元",
+        "category_code": "REV", "category_name": "收入类",
+        "source_desc": "来源：business_revenue 表，IDC细分",
+        "calc_expression": "SUM(revenue_amount) WHERE biz_type='IDC'",
+        "data_source": "business_revenue",
+        "department": "云网事业部", "last_update_time": "2026-06-18", "status": "active"
+      },
+      {
+        "id": 4, "code": "USER_TOTAL", "name": "用户总数", "unit": "万户",
+        "category_code": "USER", "category_name": "客户类",
+        "source_desc": "来源：user_base 表",
+        "calc_expression": "COUNT(DISTINCT user_id)",
+        "data_source": "user_base",
+        "department": "市场部", "last_update_time": "2026-06-18", "status": "active"
+      },
+      {
+        "id": 5, "code": "USER_BROADBAND", "name": "宽带用户数", "unit": "万户",
+        "category_code": "USER", "category_name": "客户类",
+        "source_desc": "来源：user_base 表，宽带产品细分",
+        "calc_expression": "COUNT(DISTINCT user_id) WHERE product_type='BROADBAND'",
+        "data_source": "user_base",
+        "department": "市场部", "last_update_time": "2026-06-18", "status": "active"
+      },
+      {
+        "id": 6, "code": "USER_MOBILE", "name": "移动用户数", "unit": "万户",
+        "category_code": "USER", "category_name": "客户类",
+        "source_desc": "来源：user_base 表，移动产品细分",
+        "calc_expression": "COUNT(DISTINCT user_id) WHERE product_type='MOBILE'",
+        "data_source": "user_base",
+        "department": "市场部", "last_update_time": "2026-06-18", "status": "active"
+      },
+      {
+        "id": 7, "code": "BIZ_ARPU", "name": "ARPU值", "unit": "元",
+        "category_code": "BIZ", "category_name": "业务量类",
+        "source_desc": "来源：revenue/user表联算",
+        "calc_expression": "SUM(revenue_amount)/COUNT(DISTINCT user_id)",
+        "data_source": "business_revenue,user_base",
+        "department": "财务部", "last_update_time": "2026-06-18", "status": "active"
+      },
+      {
+        "id": 8, "code": "BIZ_BROADBAND_SPEED", "name": "宽带平均下载速率", "unit": "Mbps",
+        "category_code": "BIZ", "category_name": "业务量类",
+        "source_desc": "来源：network_kpi 表",
+        "calc_expression": "AVG(download_speed) WHERE product_type='BROADBAND'",
+        "data_source": "network_kpi",
+        "department": "网络部", "last_update_time": "2026-06-18", "status": "active"
+      },
+      {
+        "id": 9, "code": "NET_AVAIL", "name": "网络可用率", "unit": "%",
+        "category_code": "NET", "category_name": "网络质量类",
+        "source_desc": "来源：network_monitor 表",
+        "calc_expression": "(1-故障时长/总时长)*100",
+        "data_source": "network_monitor",
+        "department": "网络部", "last_update_time": "2026-06-18", "status": "active"
+      },
+      {
+        "id": 10, "code": "NET_PACKET_LOSS", "name": "丢包率", "unit": "%",
+        "category_code": "NET", "category_name": "网络质量类",
+        "source_desc": "来源：network_monitor 表",
+        "calc_expression": "AVG(packet_loss_rate)",
+        "data_source": "network_monitor",
+        "department": "网络部", "last_update_time": "2026-06-18", "status": "active"
+      },
+      {
+        "id": 11, "code": "SVC_INSTALL_TIME", "name": "装机平均时长", "unit": "小时",
+        "category_code": "SVC", "category_name": "装维服务类",
+        "source_desc": "来源：work_order 表",
+        "calc_expression": "AVG(complete_time-create_time) WHERE order_type='INSTALL'",
+        "data_source": "work_order",
+        "department": "装维中心", "last_update_time": "2026-06-18", "status": "active"
+      },
+      {
+        "id": 12, "code": "SVC_INSTALL_TIMEOUT_RATE", "name": "装移机工单超时率", "unit": "%",
+        "category_code": "SVC", "category_name": "装维服务类",
+        "source_desc": "来源：work_order 表",
+        "calc_expression": "COUNT(timeout=1)/COUNT(*)*100 WHERE order_type IN ('INSTALL','MOVE')",
+        "data_source": "work_order",
+        "department": "装维中心", "last_update_time": "2026-06-18", "status": "active"
+      },
+      {
+        "id": 13, "code": "SVC_SATISFACTION", "name": "服务满意度", "unit": "分",
+        "category_code": "SVC", "category_name": "装维服务类",
+        "source_desc": "来源：customer_survey 表",
+        "calc_expression": "AVG(satisfaction_score)",
+        "data_source": "customer_survey",
+        "department": "客服部", "last_update_time": "2026-06-18", "status": "active"
+      },
+      {
+        "id": 14, "code": "FAULT_ORDER_COUNT", "name": "故障工单量", "unit": "个",
+        "category_code": "FAULT", "category_name": "故障管理类",
+        "source_desc": "来源：fault_order 表",
+        "calc_expression": "COUNT(*) WHERE order_type='FAULT'",
+        "data_source": "fault_order",
+        "department": "维护部", "last_update_time": "2026-06-18", "status": "active"
+      },
+      {
+        "id": 15, "code": "FAULT_RESOLVE_TIME", "name": "故障平均修复时长", "unit": "小时",
+        "category_code": "FAULT", "category_name": "故障管理类",
+        "source_desc": "来源：fault_order 表",
+        "calc_expression": "AVG(resolve_time-create_time) WHERE order_type='FAULT'",
+        "data_source": "fault_order",
+        "department": "维护部", "last_update_time": "2026-06-18", "status": "active"
+      },
+      {
+        "id": 16, "code": "FAULT_REPEAT_RATE", "name": "重复故障率", "unit": "%",
+        "category_code": "FAULT", "category_name": "故障管理类",
+        "source_desc": "来源：fault_order 表，30天内重复报修",
+        "calc_expression": "COUNT(repeat=1)/COUNT(*)*100",
+        "data_source": "fault_order",
+        "department": "维护部", "last_update_time": "2026-06-18", "status": "active"
+      },
+      {
+        "id": 17, "code": "COMPLAINT_COUNT", "name": "客户投诉量", "unit": "个",
+        "category_code": "FAULT", "category_name": "故障管理类",
+        "source_desc": "来源：complaint_order 表",
+        "calc_expression": "COUNT(*)",
+        "data_source": "complaint_order",
+        "department": "客服部", "last_update_time": "2026-06-18", "status": "active"
+      },
+      {
+        "id": 18, "code": "REV_GOVERNMENT", "name": "政企业务收入", "unit": "亿元",
+        "category_code": "REV", "category_name": "收入类",
+        "source_desc": "来源：business_revenue 表，政企细分",
+        "calc_expression": "SUM(revenue_amount) WHERE customer_type='GOVT'",
+        "data_source": "business_revenue",
+        "department": "政企事业部", "last_update_time": "2026-06-18", "status": "active"
+      },
+      {
+        "id": 19, "code": "USER_CHURN_RATE", "name": "用户离网率", "unit": "%",
+        "category_code": "USER", "category_name": "客户类",
+        "source_desc": "来源：user_churn 表",
+        "calc_expression": "COUNT(churn=1)/COUNT(*)*100",
+        "data_source": "user_churn",
+        "department": "市场部", "last_update_time": "2026-06-18", "status": "active"
+      },
+      {
+        "id": 20, "code": "NET_LATENCY", "name": "网络平均时延", "unit": "ms",
+        "category_code": "NET", "category_name": "网络质量类",
+        "source_desc": "来源：network_monitor 表",
+        "calc_expression": "AVG(latency_ms)",
+        "data_source": "network_monitor",
+        "department": "网络部", "last_update_time": "2026-06-18", "status": "active"
+      }
+    ]
+  }
+}

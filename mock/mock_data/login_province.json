@@ -1,0 +1,17 @@
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "token": "mock_jwt_token_province_biz_2026",
+    "expires_at": "2027-01-01T00:00:00",
+    "user": {
+      "id": 2,
+      "username": "sc_biz01",
+      "display_name": "四川省业务员",
+      "role": "ProvinceBiz",
+      "province_codes": ["SC"],
+      "city_codes": ["SC-CD", "SC-MY", "SC-DZ", "SC-LS", "SC-ZG"],
+      "department_code": "SC-MKT"
+    }
+  }
+}

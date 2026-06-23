@@ -1,0 +1,14 @@
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "tree": [
+      {"code": "REV",   "name": "收入类",   "parent_code": "", "level": 1, "sort_order": 1},
+      {"code": "USER",  "name": "客户类",   "parent_code": "", "level": 1, "sort_order": 2},
+      {"code": "BIZ",   "name": "业务量类", "parent_code": "", "level": 1, "sort_order": 3},
+      {"code": "NET",   "name": "网络质量类","parent_code": "", "level": 1, "sort_order": 4},
+      {"code": "SVC",   "name": "装维服务类","parent_code": "", "level": 1, "sort_order": 5},
+      {"code": "FAULT", "name": "故障管理类","parent_code": "", "level": 1, "sort_order": 6}
+    ]
+  }
+}

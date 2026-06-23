@@ -1,0 +1,25 @@
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "type": "Trend",
+    "title": "营业收入趋势 - 2025年6月至2026年5月",
+    "indicator_code": "REV_TOTAL",
+    "indicator_name": "营业收入",
+    "unit": "亿元",
+    "items": [
+      {"label": "2025-06", "current": 1187.3, "previous": 0, "change_rate": 0, "anomaly_flag": "None"},
+      {"label": "2025-07", "current": 1201.8, "previous": 0, "change_rate": 0, "anomaly_flag": "None"},
+      {"label": "2025-08", "current": 1198.5, "previous": 0, "change_rate": 0, "anomaly_flag": "None"},
+      {"label": "2025-09", "current": 1215.2, "previous": 0, "change_rate": 0, "anomaly_flag": "None"},
+      {"label": "2025-10", "current": 1232.6, "previous": 0, "change_rate": 0, "anomaly_flag": "None"},
+      {"label": "2025-11", "current": 1245.1, "previous": 0, "change_rate": 0, "anomaly_flag": "None"},
+      {"label": "2025-12", "current": 1289.4, "previous": 0, "change_rate": 0, "anomaly_flag": "None"},
+      {"label": "2026-01", "current": 1198.2, "previous": 0, "change_rate": 0, "anomaly_flag": "None"},
+      {"label": "2026-02", "current": 1042.5, "previous": 0, "change_rate": 0, "anomaly_flag": "RedArrow"},
+      {"label": "2026-03", "current": 1256.8, "previous": 0, "change_rate": 0, "anomaly_flag": "GreenArrow"},
+      {"label": "2026-04", "current": 1270.1, "previous": 0, "change_rate": 0, "anomaly_flag": "None"},
+      {"label": "2026-05", "current": 1285.6, "previous": 0, "change_rate": 0, "anomaly_flag": "GreenArrow"}
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "list": [
+      {"id":1,"title":"集团2026年5月经营分析报告","month":"2026-05","type":"Word","status":"done","file_path":"/reports/group_2026-05.docx","create_time":"2026-06-01 09:00:00","error_msg":""},
+      {"id":2,"title":"集团2026年4月经营分析报告","month":"2026-04","type":"Word","status":"done","file_path":"/reports/group_2026-04.docx","create_time":"2026-05-01 09:00:00","error_msg":""},
+      {"id":3,"title":"集团2026年5月经营分析报告(PDF)","month":"2026-05","type":"PDF","status":"generating","file_path":"","create_time":"2026-06-18 10:30:00","error_msg":""}
+    ]
+  }
+}

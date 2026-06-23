@@ -1,0 +1,13 @@
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "list": [
+      {"id":1,"user_id":1,"username":"admin_group","action":"query","target":"营业收入","timestamp":"2026-06-18 09:15:32","detail":"查询：本月集团营业收入"},
+      {"id":2,"user_id":2,"username":"sc_biz01","action":"query","target":"故障工单量","timestamp":"2026-06-18 09:22:14","detail":"查询：四川省本月故障工单量"},
+      {"id":3,"user_id":3,"username":"indicator_admin","action":"update","target":"装移机工单超时率","timestamp":"2026-06-18 10:05:48","detail":"更新指标口径：修改超时阈值"},
+      {"id":4,"user_id":1,"username":"admin_group","action":"query","target":"云业务收入","timestamp":"2026-06-18 10:31:07","detail":"查询：云业务收入同比分析"},
+      {"id":5,"user_id":4,"username":"ops_admin","action":"create","target":"业务系统主库","timestamp":"2026-06-17 16:42:33","detail":"新增数据源：业务系统主库"}
+    ]
+  }
+}

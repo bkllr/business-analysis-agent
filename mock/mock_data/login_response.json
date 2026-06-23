@@ -1,0 +1,18 @@
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "token": "mock_jwt_token_group_admin_2026",
+    "expires_at": "2027-01-01T00:00:00",
+    "refresh_token": "mock_refresh_token_group_admin",
+    "user": {
+      "id": 1,
+      "username": "admin_group",
+      "display_name": "集团管理员",
+      "role": "GroupAdmin",
+      "province_codes": [],
+      "city_codes": [],
+      "department_code": "GROUP"
+    }
+  }
+}

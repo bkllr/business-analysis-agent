@@ -1,0 +1,13 @@
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "list": [
+      {"id":1,"username":"admin_group","display_name":"集团管理员","role":"GroupAdmin","province_codes":[],"city_codes":[],"department_code":"GROUP"},
+      {"id":2,"username":"sc_biz01","display_name":"四川省业务员","role":"ProvinceBiz","province_codes":["SC"],"city_codes":["SC-CD","SC-MY","SC-DZ"],"department_code":"SC-MKT"},
+      {"id":3,"username":"indicator_admin","display_name":"指标管理员","role":"IndicatorAdmin","province_codes":[],"city_codes":[],"department_code":"GROUP"},
+      {"id":4,"username":"ops_admin","display_name":"运维管理员","role":"OpsAdmin","province_codes":[],"city_codes":[],"department_code":"OPS"},
+      {"id":5,"username":"gd_biz01","display_name":"广东省业务员","role":"ProvinceBiz","province_codes":["GD"],"city_codes":["GD-GZ","GD-SZ","GD-FS"],"department_code":"GD-MKT"}
+    ]
+  }
+}

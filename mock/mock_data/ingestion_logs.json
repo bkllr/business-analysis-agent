@@ -1,0 +1,13 @@
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "list": [
+      {"id":1,"source_id":1,"source_name":"业务系统主库","start_time":"2026-06-18 03:00:00","end_time":"2026-06-18 03:15:32","status":"success","record_count":2840000,"error_msg":""},
+      {"id":2,"source_id":2,"source_name":"网络运营数据库","start_time":"2026-06-18 03:30:00","end_time":"2026-06-18 03:42:18","status":"success","record_count":1560000,"error_msg":""},
+      {"id":3,"source_id":3,"source_name":"客服工单系统API","start_time":"2026-06-17 22:00:00","end_time":"2026-06-17 22:00:12","status":"failed","record_count":0,"error_msg":"连接超时：https://crm.internal/api/orders，请检查服务端状态"},
+      {"id":4,"source_id":1,"source_name":"业务系统主库","start_time":"2026-06-17 03:00:00","end_time":"2026-06-17 03:14:51","status":"success","record_count":2837000,"error_msg":""},
+      {"id":5,"source_id":2,"source_name":"网络运营数据库","start_time":"2026-06-17 03:30:00","end_time":"2026-06-17 03:41:09","status":"success","record_count":1558000,"error_msg":""}
+    ]
+  }
+}

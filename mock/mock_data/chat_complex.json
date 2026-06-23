@@ -1,0 +1,37 @@
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "answer_text": "2026年1-5月集团营业收入累计趋势如下，整体呈稳步上升态势。",
+    "chart": {
+      "type": "Line",
+      "title": "集团营业收入月度趋势 - 2026年1-5月",
+      "labels": ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05"],
+      "series": [
+        {
+          "name": "营业收入(亿元)",
+          "values": [1198.2, 1042.5, 1256.8, 1270.1, 1285.6]
+        },
+        {
+          "name": "云业务收入(亿元)",
+          "values": [145.3, 128.7, 162.4, 168.9, 175.2]
+        }
+      ],
+      "unit": "亿元",
+      "annotations": [
+        {"index": 1, "flag": "RedArrow",   "text": "春节影响"},
+        {"index": 4, "flag": "GreenArrow", "text": "+8.3%YoY"}
+      ]
+    },
+    "suggestions": ["同比增速", "云业务占比", "环比变化"],
+    "query_logic": {
+      "description": "对【营业收入】进行趋势分析，时间范围：2026-01,2026-02,2026-03,2026-04,2026-05，数据范围：全国",
+      "sql_summary": "SELECT stat_period, SUM(value) AS total\nFROM indicator_wide_table\nWHERE indicator_code = 'revenue'\n  AND stat_period IN ('2026-01', '2026-02', '2026-03', '2026-04', '2026-05')\n  -- [权限] 集团角色，无地理限制\nGROUP BY stat_period\nORDER BY stat_period",
+      "indicator_name": "营业收入",
+      "indicator_code": "revenue",
+      "source_desc": "来源于财务系统月报"
+    },
+    "confidence": 0.90,
+    "parse_warning": ""
+  }
+}

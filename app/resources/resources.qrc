@@ -1,0 +1,14 @@
+<!DOCTYPE RCC><RCC version="1.0">
+<qresource prefix="/app">
+    <file>qss/light.qss</file>
+    <file>icons/dashboard.svg</file>
+    <file>icons/chat.svg</file>
+    <file>icons/analysis.svg</file>
+    <file>icons/indicator.svg</file>
+    <file>icons/ingestion.svg</file>
+    <file>icons/report.svg</file>
+    <file>icons/admin.svg</file>
+    <file>icons/arrow_up_red.svg</file>
+    <file>icons/arrow_down_green.svg</file>
+</qresource>
+</RCC>

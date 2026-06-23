@@ -1,0 +1,34 @@
+# Build output
+build/
+
+# Qt Creator user files
+*.pro.user
+*.pro.user.*
+*.qbs.user
+*.qbs.user.*
+*.stash
+.qmake.stash
+
+# Compiled files
+*.o
+*.exe
+*.dll
+*.lib
+*.a
+*.pyc
+
+# IDE
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Server reports output
+server/reports/output/

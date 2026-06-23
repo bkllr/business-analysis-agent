@@ -1,0 +1,23 @@
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "type": "Ranking",
+    "title": "营业收入排名 - 2026年5月（全国省份）",
+    "indicator_code": "REV_TOTAL",
+    "indicator_name": "营业收入",
+    "unit": "亿元",
+    "items": [
+      {"label": "广东", "current": 142.5, "previous": 127.1, "change_rate": 12.1, "anomaly_flag": "GreenArrow", "rank": 1},
+      {"label": "江苏", "current": 98.3,  "previous": 91.2,  "change_rate": 7.8,  "anomaly_flag": "GreenArrow", "rank": 2},
+      {"label": "浙江", "current": 87.6,  "previous": 82.4,  "change_rate": 6.3,  "anomaly_flag": "GreenArrow", "rank": 3},
+      {"label": "四川", "current": 72.1,  "previous": 65.8,  "change_rate": 9.5,  "anomaly_flag": "GreenArrow", "rank": 4},
+      {"label": "山东", "current": 68.4,  "previous": 64.2,  "change_rate": 6.5,  "anomaly_flag": "GreenArrow", "rank": 5},
+      {"label": "北京", "current": 65.2,  "previous": 63.1,  "change_rate": 3.3,  "anomaly_flag": "None",       "rank": 6},
+      {"label": "上海", "current": 62.8,  "previous": 61.5,  "change_rate": 2.1,  "anomaly_flag": "None",       "rank": 7},
+      {"label": "河南", "current": 58.7,  "previous": 55.9,  "change_rate": 5.0,  "anomaly_flag": "None",       "rank": 8},
+      {"label": "湖南", "current": 54.3,  "previous": 52.8,  "change_rate": 2.8,  "anomaly_flag": "None",       "rank": 9},
+      {"label": "湖北", "current": 51.9,  "previous": 53.1,  "change_rate": -2.3, "anomaly_flag": "RedArrow",   "rank": 10}
+    ]
+  }
+}

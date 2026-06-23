@@ -1,0 +1,18 @@
+<!DOCTYPE RCC><RCC version="1.0">
+<qresource prefix="/mock">
+    <file>mock_data/login_response.json</file>
+    <file>mock_data/login_province.json</file>
+    <file>mock_data/indicators.json</file>
+    <file>mock_data/indicator_categories.json</file>
+    <file>mock_data/chat_simple.json</file>
+    <file>mock_data/chat_complex.json</file>
+    <file>mock_data/analysis_yoy.json</file>
+    <file>mock_data/analysis_trend.json</file>
+    <file>mock_data/analysis_ranking.json</file>
+    <file>mock_data/ingestion_sources.json</file>
+    <file>mock_data/ingestion_logs.json</file>
+    <file>mock_data/audit_logs.json</file>
+    <file>mock_data/users.json</file>
+    <file>mock_data/reports.json</file>
+</qresource>
+</RCC>

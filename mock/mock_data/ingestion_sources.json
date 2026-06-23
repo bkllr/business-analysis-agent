@@ -1,0 +1,12 @@
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "list": [
+      {"id":1,"name":"业务系统主库","db_type":"MySQL","host":"10.0.1.100","port":3306,"db_name":"biz_main","username":"reader","api_url":"","status":"active","last_sync_time":"2026-06-18 03:15:00","record_count":2840000},
+      {"id":2,"name":"网络运营数据库","db_type":"MySQL","host":"10.0.1.101","port":3306,"db_name":"network_ops","username":"reader","api_url":"","status":"active","last_sync_time":"2026-06-18 03:42:00","record_count":1560000},
+      {"id":3,"name":"客服工单系统API","db_type":"REST","host":"","port":0,"db_name":"","username":"","api_url":"https://crm.internal/api/orders","status":"error","last_sync_time":"2026-06-17 22:00:00","record_count":0},
+      {"id":4,"name":"财务核算系统","db_type":"Oracle","host":"10.0.2.50","port":1521,"db_name":"FINDB","username":"fin_reader","api_url":"","status":"inactive","last_sync_time":"2026-06-15 04:00:00","record_count":380000}
+    ]
+  }
+}
