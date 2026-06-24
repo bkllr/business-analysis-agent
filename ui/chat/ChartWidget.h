@@ -12,6 +12,7 @@ class QChart;
 class QLineSeries;
 class QBarSet;
 class QPieSlice;
+class QScrollArea;
 QT_END_NAMESPACE
 
 // ============================================================
@@ -49,7 +50,7 @@ private:
     void buildGaugeChart(const ChartResult& result);
     void applyAnnotations(const ChartResult& result);
 
-    void setupChartView(QChartView* view);
+    void setupChartView(QChartView* view, bool useScrollArea = false);
     void showExportMenu(const QPoint& globalPos);
 
     void highlightLineSeries(QLineSeries* target, bool highlight);
@@ -58,9 +59,10 @@ private:
     void highlightBarSet(QBarSet* target, bool highlight);
     void resetBarSetStyle();
 
-    QVBoxLayout* m_layout    = nullptr;
-    QChartView*  m_chartView = nullptr;
-    QChart*      m_chart     = nullptr;
+    QVBoxLayout* m_layout     = nullptr;
+    QScrollArea* m_scrollArea = nullptr;
+    QChartView*  m_chartView  = nullptr;
+    QChart*      m_chart      = nullptr;
 
     // 高亮前原始样式
     QMap<QLineSeries*, QPen>   m_originalLinePens;

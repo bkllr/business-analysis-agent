@@ -21,6 +21,8 @@
 #include <QApplication>
 #include <QContextMenuEvent>
 #include <QMessageBox>
+#include <QScrollArea>
+#include <QLabel>
 
 ChartWidget::ChartWidget(QWidget* parent)
     : QWidget(parent)
@@ -58,9 +60,8 @@ ChartWidget::ChartWidget(const ChartResult& result, QWidget* parent)
 
     int minW, maxW;
     if (needsWide) {
-        // 横向条形图：中文字符约 13px/字 + 轴线/边距空间
-        minW = qMax(640, maxLabelLen * 18 + 240);
-        maxW = qMax(minW + 300, 1200);
+        minW = qMax(800, maxLabelLen * 24 + 300);
+        maxW = minW + 400;
     } else {
         minW = qMax(400, labelCount * 28 + 120);
         maxW = qMax(minW, qMin(minW + 300, 1200));
@@ -77,10 +78,14 @@ void ChartWidget::clear()
         m_chartView->removeEventFilter(this);
         if (m_chartView->viewport())
             m_chartView->viewport()->removeEventFilter(this);
-        m_layout->removeWidget(m_chartView);
         delete m_chartView;
         m_chartView = nullptr;
         m_chart = nullptr;
+    }
+    if (m_scrollArea) {
+        m_layout->removeWidget(m_scrollArea);
+        delete m_scrollArea;
+        m_scrollArea = nullptr;
     }
     m_originalLinePens.clear();
     m_originalBarColors.clear();
@@ -107,7 +112,7 @@ void ChartWidget::setChartData(const ChartResult& result)
 // ----------------------------------------------------------------
 // 图表视图公共配置
 // ----------------------------------------------------------------
-void ChartWidget::setupChartView(QChartView* view)
+void ChartWidget::setupChartView(QChartView* view, bool useScrollArea)
 {
     view->setRenderHint(QPainter::Antialiasing);
     view->setMinimumHeight(280);
@@ -116,7 +121,19 @@ void ChartWidget::setupChartView(QChartView* view)
     if (view->viewport())
         view->viewport()->installEventFilter(this);
     view->setContextMenuPolicy(Qt::DefaultContextMenu);
-    m_layout->addWidget(view);
+
+    if (useScrollArea) {
+        m_scrollArea = new QScrollArea(this);
+        m_scrollArea->setWidgetResizable(true);
+        m_scrollArea->setWidget(view);
+        m_scrollArea->setMinimumHeight(320);
+        m_scrollArea->setMaximumHeight(600);
+        m_scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        m_scrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        m_layout->addWidget(m_scrollArea);
+    } else {
+        m_layout->addWidget(view);
+    }
 }
 
 bool ChartWidget::eventFilter(QObject* watched, QEvent* event)
@@ -472,53 +489,59 @@ void ChartWidget::onPieSliceHovered(bool state, QPieSlice* slice)
 // ----------------------------------------------------------------
 void ChartWidget::buildHorizontalBarChart(const ChartResult& result)
 {
+    QStringList labels = result.labels;
+    QVector<double> values;
+
+    if (!result.seriesList.isEmpty()) {
+        values = result.seriesList.first().values;
+    }
+
+    int dataCount = qMin(labels.size(), values.size());
+    if (dataCount == 0) return;
+
+    QStringList rankedLabels;
+    for (int i = 0; i < dataCount; ++i) {
+        rankedLabels.append(QString("%1. %2").arg(i + 1).arg(labels[i]));
+    }
+
+    QStringList reversedLabels = rankedLabels;
+    QVector<double> reversedValues = values;
+    std::reverse(reversedLabels.begin(), reversedLabels.end());
+    std::reverse(reversedValues.begin(), reversedValues.end());
+
     auto* chart = new QChart();
     chart->setTitle(result.title);
-    chart->legend()->setVisible(result.seriesList.size() > 1);
+    chart->legend()->setVisible(false);
     chart->setBackgroundBrush(Qt::white);
     chart->setPlotAreaBackgroundBrush(QColor("#fafafa"));
     chart->setPlotAreaBackgroundVisible(true);
 
     auto* series = new QHorizontalBarSeries();
-    for (const auto& s : result.seriesList) {
-        auto* barSet = new QBarSet(s.name);
-        for (double v : s.values) {
-            *barSet << v;
-        }
-        series->append(barSet);
+    series->setBarWidth(0.95);
 
-        connect(barSet, &QBarSet::hovered,
-                this, [this, barSet, labels = result.labels, unit = result.unit]
-                       (bool status, int index) {
-                    onBarSetHovered(status, index, barSet, labels, unit);
-                });
+    auto* barSet = new QBarSet("");
+    for (double v : reversedValues) {
+        *barSet << v;
     }
+    series->append(barSet);
+
+    connect(barSet, &QBarSet::hovered,
+            this, [this, barSet, labels = reversedLabels, unit = result.unit]
+                   (bool status, int index) {
+                onBarSetHovered(status, index, barSet, labels, unit);
+            });
+
     chart->addSeries(series);
 
-    // 必须在 addSeries 之后保存颜色
-    for (auto* bs : series->barSets()) {
-        m_originalBarColors.insert(bs, bs->color());
-    }
-
-    // 计算标签最大像素宽度，决定字体大小和左边距
-    int maxLabelLen = 0;
-    for (const QString& label : result.labels) {
-        maxLabelLen = qMax(maxLabelLen, label.length());
-    }
+    m_originalBarColors.insert(barSet, barSet->color());
+    m_originalBarBorderColors.insert(barSet, barSet->borderColor());
 
     auto* axisY = new QBarCategoryAxis();
-    axisY->append(result.labels);
+    axisY->append(reversedLabels);
 
-    // 根据标签数量和长度动态调整字体，避免截断为 "..."
     QFont yFont = axisY->labelsFont();
-    if (result.labels.size() > 10 || maxLabelLen > 4) {
-        yFont.setPointSize(9);
-        axisY->setLabelsFont(yFont);
-    }
-    if (result.labels.size() > 15 || maxLabelLen > 6) {
-        yFont.setPointSize(8);
-        axisY->setLabelsFont(yFont);
-    }
+    yFont.setPointSize(11);
+    axisY->setLabelsFont(yFont);
 
     chart->addAxis(axisY, Qt::AlignLeft);
     series->attachAxis(axisY);
@@ -528,24 +551,71 @@ void ChartWidget::buildHorizontalBarChart(const ChartResult& result)
     chart->addAxis(axisX, Qt::AlignBottom);
     series->attachAxis(axisX);
 
-    // 用 QFontMetrics 精确测量标签像素宽度，避免中文被截断为 "..."
-    QFontMetrics fm(axisY->labelsFont());
+    QFontMetrics fm(yFont);
     int maxLabelPx = 0;
-    for (const QString& label : result.labels) {
+    for (const QString& label : rankedLabels) {
         maxLabelPx = qMax(maxLabelPx, fm.horizontalAdvance(label));
     }
-    int leftMargin = maxLabelPx + 40;  // 标签宽度 + 刻度线/间距
-    int bottomMargin = (result.labels.size() > 8) ? 40 : 20;
-    chart->setMargins(QMargins(leftMargin, 8, 20, bottomMargin));
+    int leftMargin = maxLabelPx + 30;
+    int bottomMargin = 50;
+    chart->setMargins(QMargins(leftMargin, 5, 20, bottomMargin));
 
-    // 水平条形图需要更高的最小高度
-    int minH = qMax(280, result.labels.size() * 22 + 80);
+    int rowHeight = 32;
+    int minH = dataCount * rowHeight + 80;
+    int minW = leftMargin + 600;
+
+    m_chart = chart;
     m_chartView = new QChartView(chart, this);
     m_chartView->setMinimumHeight(minH);
+    m_chartView->setMinimumWidth(minW);
+    m_chartView->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
 
     chart->setAnimationOptions(QChart::SeriesAnimations);
-    m_chart = chart;
-    setupChartView(m_chartView);
+
+    auto* header = new QWidget(this);
+    header->setStyleSheet(
+        "QWidget { background: #ffffff; border-bottom: 2px solid #1e88e5; }"
+    );
+    auto* headerLayout = new QHBoxLayout(header);
+    headerLayout->setContentsMargins(leftMargin, 10, 20, 10);
+    headerLayout->setSpacing(0);
+
+    auto* titleLabel = new QLabel(result.title, header);
+    titleLabel->setStyleSheet("font-size: 12px; font-weight: bold; color: #1e88e5;");
+    titleLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    titleLabel->setAlignment(Qt::AlignCenter);
+    headerLayout->addWidget(titleLabel);
+
+    if (m_scrollArea) {
+        m_layout->removeWidget(m_scrollArea);
+        delete m_scrollArea;
+        m_scrollArea = nullptr;
+    }
+
+    m_scrollArea = new QScrollArea(this);
+    m_scrollArea->setWidgetResizable(true);
+    m_scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_scrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
+    m_scrollArea->setFixedHeight(600);
+    m_scrollArea->setStyleSheet(
+        "QScrollArea { border: 1px solid #e0e0e0; }"
+        "QScrollBar:vertical { width: 8px; }"
+        "QScrollBar::handle:vertical { background: #bdbdbd; border-radius: 4px; }"
+    );
+
+    auto* chartWrapper = new QWidget();
+    auto* chartLayout = new QVBoxLayout(chartWrapper);
+    chartLayout->setContentsMargins(0, 0, 0, 0);
+    chartLayout->setSpacing(0);
+    chartLayout->addWidget(m_chartView);
+
+    m_scrollArea->setWidget(chartWrapper);
+
+    setMinimumWidth(minW);
+    setMaximumWidth(minW + 200);
+
+    m_layout->addWidget(header);
+    m_layout->addWidget(m_scrollArea);
 }
 
 // ----------------------------------------------------------------
