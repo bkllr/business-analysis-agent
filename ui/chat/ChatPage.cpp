@@ -219,8 +219,8 @@ void ChatPage::onQueryFinished(const ApiResponse& response)
 
     m_streamBubble = new ChatBubble(ChatBubble::BubbleType::System, "", wrapper);
     int availW = m_scrollArea->viewport()->width() - 80;
-    int maxW = qMin(static_cast<int>(availW * 0.80), 900);
-    m_streamBubble->setMaxBubbleWidth(qMax(maxW, 500));
+    int maxW = static_cast<int>(availW * 0.85);
+    m_streamBubble->setMaxBubbleWidth(qMax(maxW, 600));
 
     wl->addWidget(m_streamBubble);
     wl->addStretch();
@@ -323,10 +323,9 @@ void ChatPage::appendSystemBubble(const QString& text,
     wl->setSpacing(0);
 
     auto* bubble = new ChatBubble(ChatBubble::BubbleType::System, text, wrapper);
-    // 系统气泡允许较宽，但不超过 80% 可用宽度，最大 900px
     int availW = m_scrollArea->viewport()->width() - 80;
-    int maxW = qMin(static_cast<int>(availW * 0.80), 900);
-    bubble->setMaxBubbleWidth(qMax(maxW, 500));
+    int maxW = static_cast<int>(availW * 0.85);
+    bubble->setMaxBubbleWidth(qMax(maxW, 600));
 
     if (chart) {
         // 将 chart 的所有权转给 bubble

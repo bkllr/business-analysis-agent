@@ -12,6 +12,7 @@
 """
 from datetime import datetime
 from typing import List
+from collections import defaultdict
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from sqlalchemy import func
@@ -247,25 +248,15 @@ def _infer_chart_type(rows: list, action: str, indicator_name: str) -> str:
     if action == "rank":
         return "horizontal_bar"
     if action == "proportion":
-        if 2 <= n_rows <= 8:
-            return "pie"
+        return "pie"
+    if action == "query" and n_rows == 1 and indicator_name.endswith("率"):
+        return "gauge"
+    
+    province_set = set(r.province_code for r in rows)
+    period_set = set(r.stat_period for r in rows)
+    if action == "query" and len(province_set) > 1 and len(period_set) <= 2:
         return "horizontal_bar"
-    if action in ("compare_yoy", "compare_mom"):
-        return "horizontal_bar"
-
-    # 自动推断
-    if n_periods > 1:
-        return "line"
-    if n_rows == 1:
-        # 单值：指标名含"率"用 gauge，否则 bar
-        if "率" in indicator_name:
-            return "gauge"
-        return "bar"
-    if 2 <= n_rows <= 8:
-        return "bar"
-    # 多行排名场景用横向条形图
-    if n_rows > 8:
-        return "horizontal_bar"
+    
     return "bar"
 
 
@@ -278,6 +269,18 @@ def _build_chart(rows: list, action: str, indicator_code: str,
     info = _get_indicator_info(db, indicator_code)
     indicator_name = info["name"]
     unit = info["unit"]
+
+    _PROV_CODE_TO_NAME = {
+        "BJ":"北京","SH":"上海","TJ":"天津","CQ":"重庆",
+        "HE":"河北","SX":"山西","NM":"内蒙古","LN":"辽宁","JL":"吉林","HL":"黑龙江",
+        "JS":"江苏","ZJ":"浙江","AH":"安徽","FJ":"福建","JX":"江西","SD":"山东","HA":"河南",
+        "HB":"湖北","HN":"湖南","GD":"广东","GX":"广西","HI":"海南",
+        "SC":"四川","GZ":"贵州","YN":"云南","XZ":"西藏",
+        "SN":"陕西","GS":"甘肃","QH":"青海","NX":"宁夏","XJ":"新疆"
+    }
+
+    def _province_name(code: str) -> str:
+        return _PROV_CODE_TO_NAME.get(code, code)
 
     # 确定图表类型
     chart_type = chart_type_override or _infer_chart_type(rows, action, indicator_name)
@@ -302,7 +305,7 @@ def _build_chart(rows: list, action: str, indicator_code: str,
                 values = [period_map.get(p, None) for p in period_set]
                 # None 会导致折线断点，用 0 代替并标注
                 clean_values = [v if v is not None else 0.0 for v in values]
-                series_list.append(ChartSeries(name=prov, data=clean_values))
+                series_list.append(ChartSeries(name=_province_name(prov), data=clean_values))
             return ChartData(
                 type="line", title=f"{indicator_name} 趋势对比",
                 labels=labels, series=series_list, unit=unit,
@@ -328,9 +331,13 @@ def _build_chart(rows: list, action: str, indicator_code: str,
             )
 
     elif chart_type == "horizontal_bar":
-        sorted_rows = sorted(rows, key=lambda r: r.value, reverse=True)
-        labels = [r.province_code or r.city_code or r.stat_period for r in sorted_rows]
-        values = [round(r.value, 2) for r in sorted_rows]
+        prov_total = defaultdict(float)
+        for r in rows:
+            prov_total[r.province_code] += r.value
+        
+        sorted_provs = sorted(prov_total.items(), key=lambda x: -x[1])
+        labels = [_province_name(p[0]) for p in sorted_provs]
+        values = [round(p[1], 2) for p in sorted_provs]
         return ChartData(
             type="horizontal_bar", title=f"{indicator_name} 排名",
             labels=labels, series=[ChartSeries(name=indicator_name, data=values)],
@@ -338,7 +345,7 @@ def _build_chart(rows: list, action: str, indicator_code: str,
         )
 
     elif chart_type == "pie":
-        labels = [r.province_code or r.city_code or r.stat_period for r in rows]
+        labels = [_province_name(r.province_code) or r.city_code or r.stat_period for r in rows]
         values = [round(r.value, 2) for r in rows]
         return ChartData(
             type="pie", title=f"{indicator_name} 占比分布",
@@ -356,7 +363,7 @@ def _build_chart(rows: list, action: str, indicator_code: str,
         )
 
     else:  # bar (default)
-        labels = [r.province_code or r.city_code or r.stat_period for r in rows]
+        labels = [_province_name(r.province_code) or r.city_code or r.stat_period for r in rows]
         values = [round(r.value, 2) for r in rows]
         # 列数 > 1 时做同比/环比检测标注
         if len(rows) > 1 and action in ("compare_yoy", "compare_mom", "query"):

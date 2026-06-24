@@ -63,9 +63,13 @@ async def http_exception_handler(request: Request, exc: HTTPException):
     )
 
 
+import traceback
+
 @app.exception_handler(Exception)
 async def general_exception_handler(request: Request, exc: Exception):
     """统一处理未捕获的通用异常"""
+    print(f"[ERROR] {exc}")
+    traceback.print_exc()
     return JSONResponse(
         status_code=500,
         content={

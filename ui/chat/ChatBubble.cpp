@@ -64,8 +64,7 @@ void ChatBubble::setupUi(const QString& text)
 void ChatBubble::setMaxBubbleWidth(int width)
 {
     if (width < 200) width = 200;
-    // 气泡最大不超过 800px，图表用滚动解决
-    m_bubbleWidget->setMaximumWidth(qMin(width, 800));
+    m_bubbleWidget->setMaximumWidth(width);
 }
 
 void ChatBubble::setText(const QString& text)
@@ -80,34 +79,12 @@ void ChatBubble::embedWidget(QWidget* widget)
     if (!widget) return;
     m_embeddedWidget = widget;
 
-    int widgetMinW = widget->minimumWidth();
-    int bubbleMaxW = m_bubbleWidget->maximumWidth();
-
-    if (widgetMinW > bubbleMaxW - 24) {
-        // 图表比气泡宽 → 放入 QScrollArea，支持横向滚动
-        auto* scrollArea = new QScrollArea(m_bubbleWidget);
-        scrollArea->setFrameShape(QFrame::NoFrame);
-        scrollArea->setWidgetResizable(false);
-        scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-        scrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-
-        // setWidget 会自动处理 parent，不要先调用 setParent
-        int h = widget->minimumHeight();
-        if (h < 280) h = 280;
-        widget->setMinimumSize(widgetMinW, h);
-        widget->resize(widgetMinW, h);
-        scrollArea->setWidget(widget);
-
-        scrollArea->setMinimumHeight(h + 4);
-        scrollArea->setMinimumWidth(qMin(widgetMinW, bubbleMaxW - 24));
-        scrollArea->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-        m_contentLayout->addWidget(scrollArea);
-    } else {
-        widget->setParent(m_bubbleWidget);
-        m_contentLayout->addWidget(widget);
-    }
+    widget->setParent(m_bubbleWidget);
+    m_contentLayout->addWidget(widget);
 
     m_bubbleWidget->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::MinimumExpanding);
+
+    m_bubbleWidget->setMaximumWidth(widget->maximumWidth() + 30);
 }
 
 void ChatBubble::showQueryLogic(const QString& description,
