@@ -47,6 +47,7 @@ public:
     virtual void getIndicators(const QString& categoryCode = QString(),
                                const QString& search = QString()) = 0;
     virtual void getIndicatorCategories() = 0;
+    virtual void getIndicatorCatalog(const QString& search = QString()) = 0;
     virtual void createIndicator(const QJsonObject& indicatorData) = 0;
     virtual void updateIndicator(const QString& code, const QJsonObject& indicatorData) = 0;
 
@@ -99,6 +100,7 @@ signals:
     // 指标管理信号
     void indicatorsFinished(const ApiResponse& response);
     void indicatorCategoriesFinished(const ApiResponse& response);
+    void indicatorCatalogFinished(const ApiResponse& response);
     void createIndicatorFinished(const ApiResponse& response);
     void updateIndicatorFinished(const ApiResponse& response);
 

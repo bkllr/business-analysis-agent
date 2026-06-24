@@ -206,6 +206,15 @@ void ApiClient::getIndicatorCategories()
     });
 }
 
+void ApiClient::getIndicatorCatalog(const QString& search)
+{
+    QMap<QString, QString> params;
+    if (!search.isEmpty()) params["search"] = search;
+    getJson(Constants::Api::INDICATOR_CATALOG, params, [this](const ApiResponse& r) {
+        emit indicatorCatalogFinished(r);
+    });
+}
+
 void ApiClient::createIndicator(const QJsonObject& data)
 {
     postJson(Constants::Api::INDICATORS, data, [this](const ApiResponse& r) {

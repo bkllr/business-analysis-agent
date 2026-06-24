@@ -88,6 +88,7 @@ namespace Api {
     // 指标管理
     inline const QString INDICATORS       = "/api/indicators";
     inline const QString INDICATOR_CATS   = "/api/indicators/categories";
+    inline const QString INDICATOR_CATALOG = "/api/indicators/catalog";
 
     // 数据接入
     inline const QString INGESTION_SOURCES = "/api/ingestion/sources";

@@ -21,6 +21,7 @@ HEADERS += \
     indicator/IndicatorPage.h \
     indicator/IndicatorTree.h \
     indicator/IndicatorDetail.h \
+    indicator/AssetCatalogWidget.h \
     ingestion/IngestionPage.h \
     ingestion/SourceConfigDialog.h \
     ingestion/QualityCheckWidget.h \
@@ -46,6 +47,7 @@ SOURCES += \
     indicator/IndicatorPage.cpp \
     indicator/IndicatorTree.cpp \
     indicator/IndicatorDetail.cpp \
+    indicator/AssetCatalogWidget.cpp \
     ingestion/IngestionPage.cpp \
     ingestion/SourceConfigDialog.cpp \
     ingestion/QualityCheckWidget.cpp \

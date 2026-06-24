@@ -1,6 +1,7 @@
 #pragma once
 #include <QWidget>
 #include <QSplitter>
+#include <QTabWidget>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QHBoxLayout>
@@ -14,10 +15,11 @@
 
 class IndicatorTree;
 class IndicatorDetail;
+class AssetCatalogWidget;
 
 // ============================================================
 // IndicatorPage - 指标管理页面
-// 左侧分类树 + 右侧详情面板
+// 标签页：指标管理（分类树+详情）/ 数据资产目录
 // ============================================================
 class IndicatorPage : public QWidget
 {
@@ -33,22 +35,34 @@ protected:
 private slots:
     void onIndicatorsFinished(const ApiResponse& response);
     void onCategoriesFinished(const ApiResponse& response);
+    void onCatalogFinished(const ApiResponse& response);
     void onIndicatorSelected(const IndicatorDef& indicator);
     void onSaveRequested(const IndicatorDef& indicator);
     void onUpdateIndicatorFinished(const ApiResponse& response);
     void onSearchTextChanged(const QString& text);
+    void onCatalogSearchTextChanged(const QString& text);
 
 private:
     void setupUi();
     void loadData();
+    void loadCatalog();
 
     IApiClient*      m_apiClient;
     UserModel        m_currentUser;
 
+    // 标签页
+    QTabWidget*      m_tabWidget   = nullptr;
+    QWidget*         m_mgmtTab     = nullptr;  // 指标管理页
+    AssetCatalogWidget* m_catalogWidget = nullptr;  // 数据资产目录页
+
+    // 指标管理页组件
     IndicatorTree*   m_tree       = nullptr;
     IndicatorDetail* m_detail     = nullptr;
     QLineEdit*       m_searchEdit  = nullptr;
     QLabel*          m_statusLabel = nullptr;
+
+    // 目录页搜索
+    QLineEdit*       m_catalogSearchEdit = nullptr;
 
     QList<IndicatorDef>      m_allIndicators;
     QList<IndicatorCategory> m_categories;

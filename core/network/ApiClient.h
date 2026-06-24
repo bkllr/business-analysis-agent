@@ -33,6 +33,7 @@ public:
     void getIndicators(const QString& categoryCode = QString(),
                        const QString& search = QString()) override;
     void getIndicatorCategories() override;
+    void getIndicatorCatalog(const QString& search = QString()) override;
     void createIndicator(const QJsonObject& indicatorData) override;
     void updateIndicator(const QString& code, const QJsonObject& indicatorData) override;
 

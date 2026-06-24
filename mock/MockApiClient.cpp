@@ -96,6 +96,83 @@ void MockApiClient::getIndicatorCategories()
     });
 }
 
+void MockApiClient::getIndicatorCatalog(const QString& search)
+{
+    // Mock 数据资产目录：按6大主题分组的指标，含记录数、最新周期等元信息
+    Q_UNUSED(search);
+    QByteArray json = R"JSON({
+  "code": 200,
+  "message": "success",
+  "data": {
+    "catalog": [
+      {
+        "category_code": "revenue",
+        "category_name": "收入",
+        "indicators": [
+          {"code":"revenue","name":"营收","unit":"亿元","source_desc":"从财务系统月报表汇总计算","calc_expression":"SUM(营业收入)","record_count":310,"latest_period":"2026-06","data_status":"最新"},
+          {"code":"cloud_revenue","name":"云业务收入","unit":"亿元","source_desc":"云业务收入明细表","calc_expression":"SUM(云业务收入)","record_count":310,"latest_period":"2026-06","data_status":"最新"},
+          {"code":"broadband_revenue","name":"宽带收入","unit":"亿元","source_desc":"宽带业务收入月报","calc_expression":"SUM(宽带收入)","record_count":310,"latest_period":"2026-06","data_status":"最新"},
+          {"code":"idc_revenue","name":"IDC收入","unit":"亿元","source_desc":"IDC数据中心收入明细","calc_expression":"SUM(IDC收入)","record_count":310,"latest_period":"2026-05","data_status":"T+1"},
+          {"code":"gov_enterprise_revenue","name":"政企收入","unit":"亿元","source_desc":"政企业务收入汇总","calc_expression":"SUM(政企收入)","record_count":310,"latest_period":"2026-06","data_status":"最新"}
+        ]
+      },
+      {
+        "category_code": "customer",
+        "category_name": "客户",
+        "indicators": [
+          {"code":"user_count","name":"用户数","unit":"万户","source_desc":"客户管理系统中活跃用户统计","calc_expression":"COUNT(DISTINCT user_id)","record_count":310,"latest_period":"2026-06","data_status":"最新"},
+          {"code":"5g_user_count","name":"5G用户数","unit":"万户","source_desc":"5G套餐用户月度统计","calc_expression":"COUNT(DISTINCT user_id) WHERE network_type='5G'","record_count":310,"latest_period":"2026-06","data_status":"最新"},
+          {"code":"mobile_user_count","name":"移动用户数","unit":"万户","source_desc":"移动业务用户总量","calc_expression":"COUNT(DISTINCT user_id) WHERE service_type='mobile'","record_count":310,"latest_period":"2026-06","data_status":"最新"},
+          {"code":"broadband_user_count","name":"宽带用户数","unit":"万户","source_desc":"宽带业务用户统计","calc_expression":"COUNT(DISTINCT user_id) WHERE service_type='broadband'","record_count":310,"latest_period":"2026-06","data_status":"最新"},
+          {"code":"customer_count","name":"客户数","unit":"万户","source_desc":"CRM系统客户总量","calc_expression":"COUNT(DISTINCT customer_id)","record_count":310,"latest_period":"2026-05","data_status":"T+1"}
+        ]
+      },
+      {
+        "category_code": "business_volume",
+        "category_name": "业务量",
+        "indicators": [
+          {"code":"traffic_volume","name":"流量","unit":"PB","source_desc":"网络流量监控系统日汇总","calc_expression":"SUM(data_usage)","record_count":186,"latest_period":"2026-06","data_status":"最新"},
+          {"code":"call_duration","name":"通话时长","unit":"万分钟","source_desc":"语音通话CDR汇总","calc_expression":"SUM(call_duration)","record_count":186,"latest_period":"2026-06","data_status":"最新"}
+        ]
+      },
+      {
+        "category_code": "network_quality",
+        "category_name": "网络质量",
+        "indicators": [
+          {"code":"network_quality","name":"网络质量","unit":"分","source_desc":"网络质量综合评分","calc_expression":"AVG(quality_score)","record_count":310,"latest_period":"2026-06","data_status":"最新"},
+          {"code":"drop_rate","name":"掉线率","unit":"%","source_desc":"网络掉线监控日志","calc_expression":"SUM(drop_count) / SUM(total_session) * 100","record_count":310,"latest_period":"2026-06","data_status":"最新"}
+        ]
+      },
+      {
+        "category_code": "service",
+        "category_name": "装维服务",
+        "indicators": [
+          {"code":"complaint_count","name":"投诉量","unit":"件","source_desc":"客服系统投诉工单月度统计","calc_expression":"COUNT(DISTINCT complaint_id)","record_count":248,"latest_period":"2026-06","data_status":"最新"},
+          {"code":"complaint_rate","name":"投诉率","unit":"件/万户","source_desc":"投诉量/用户数","calc_expression":"投诉量 / 用户数 * 10000","record_count":248,"latest_period":"2026-06","data_status":"最新"},
+          {"code":"install_migration_count","name":"装移机工单量","unit":"件","source_desc":"装维系统工单月度统计","calc_expression":"COUNT(DISTINCT order_id)","record_count":248,"latest_period":"2026-05","data_status":"数据截至2026-05"},
+          {"code":"timeout_rate","name":"工单超时率","unit":"%","source_desc":"装维工单超时比例","calc_expression":"SUM(timeout_count) / COUNT(order_id) * 100","record_count":248,"latest_period":"2026-06","data_status":"最新"},
+          {"code":"fault_duration_avg","name":"故障处理时长","unit":"小时","source_desc":"故障处理记录","calc_expression":"AVG(resolution_time)","record_count":248,"latest_period":"2026-06","data_status":"最新"}
+        ]
+      },
+      {
+        "category_code": "fault_management",
+        "category_name": "故障管理",
+        "indicators": [
+          {"code":"fault_count","name":"故障量","unit":"件","source_desc":"故障管理系统工单汇总","calc_expression":"COUNT(DISTINCT fault_id)","record_count":248,"latest_period":"2026-06","data_status":"最新"},
+          {"code":"fault_order_count","name":"故障工单量","unit":"件","source_desc":"云网故障工单系统","calc_expression":"COUNT(DISTINCT order_id)","record_count":248,"latest_period":"2026-06","data_status":"最新"}
+        ]
+      }
+    ],
+    "total_categories": 6,
+    "total_indicators": 20
+  },
+  "suggestions": []
+})JSON";
+    emitResponseDelayed([this, json]() {
+        emit indicatorCatalogFinished(ApiResponse::fromJson(json));
+    });
+}
+
 void MockApiClient::createIndicator(const QJsonObject& data)
 {
     // Mock 创建：返回成功并附上传入的数据

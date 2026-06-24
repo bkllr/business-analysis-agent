@@ -1,10 +1,12 @@
 #include "IndicatorPage.h"
 #include "IndicatorTree.h"
 #include "IndicatorDetail.h"
+#include "AssetCatalogWidget.h"
 #include <QJsonArray>
 #include <QFrame>
 #include <QMessageBox>
 #include <QShowEvent>
+#include <QTimer>
 
 IndicatorPage::IndicatorPage(IApiClient* apiClient, QWidget* parent)
     : QWidget(parent)
@@ -16,6 +18,8 @@ IndicatorPage::IndicatorPage(IApiClient* apiClient, QWidget* parent)
             this, &IndicatorPage::onIndicatorsFinished);
     connect(m_apiClient, &IApiClient::indicatorCategoriesFinished,
             this, &IndicatorPage::onCategoriesFinished);
+    connect(m_apiClient, &IApiClient::indicatorCatalogFinished,
+            this, &IndicatorPage::onCatalogFinished);
     connect(m_apiClient, &IApiClient::updateIndicatorFinished,
             this, &IndicatorPage::onUpdateIndicatorFinished);
 }
@@ -53,8 +57,18 @@ void IndicatorPage::setupUi()
 
     mainLayout->addWidget(titleBar);
 
-    // ---- 分割区 ----
-    auto* splitter = new QSplitter(Qt::Horizontal, this);
+    // ---- 标签页 ----
+    m_tabWidget = new QTabWidget(this);
+    mainLayout->addWidget(m_tabWidget, 1);
+
+    // ============================================================
+    // 标签页1: 指标管理（原有功能）
+    // ============================================================
+    m_mgmtTab = new QWidget();
+    auto* mgmtLayout = new QVBoxLayout(m_mgmtTab);
+    mgmtLayout->setContentsMargins(0, 0, 0, 0);
+
+    auto* splitter = new QSplitter(Qt::Horizontal, m_mgmtTab);
     splitter->setChildrenCollapsible(false);
 
     // 左侧树
@@ -73,13 +87,20 @@ void IndicatorPage::setupUi()
     splitter->setStretchFactor(0, 0);
     splitter->setStretchFactor(1, 1);
 
-    mainLayout->addWidget(splitter, 1);
+    mgmtLayout->addWidget(splitter);
+    m_tabWidget->addTab(m_mgmtTab, "指标管理");
 
     // 连接树和详情
     connect(m_tree, &IndicatorTree::indicatorSelected,
             this, &IndicatorPage::onIndicatorSelected);
     connect(m_detail, &IndicatorDetail::saveRequested,
             this, &IndicatorPage::onSaveRequested);
+
+    // ============================================================
+    // 标签页2: 数据资产目录（IM-05）
+    // ============================================================
+    m_catalogWidget = new AssetCatalogWidget();
+    m_tabWidget->addTab(m_catalogWidget, "数据资产目录");
 }
 
 void IndicatorPage::showEvent(QShowEvent* event)
@@ -96,6 +117,7 @@ void IndicatorPage::loadData()
     m_statusLabel->setText("加载中...");
     m_apiClient->getIndicatorCategories();
     m_apiClient->getIndicators();
+    m_apiClient->getIndicatorCatalog();
 }
 
 void IndicatorPage::setCurrentUser(const UserModel& user)
@@ -170,4 +192,37 @@ void IndicatorPage::onSearchTextChanged(const QString& text)
         }
     }
     m_tree->setIndicators(filtered);
+}
+
+void IndicatorPage::onCatalogSearchTextChanged(const QString& text)
+{
+    if (text.trimmed().isEmpty()) {
+        loadCatalog();
+        return;
+    }
+    // 延迟300ms防抖搜索
+    QTimer::singleShot(300, this, [this, text]() {
+        if (m_catalogSearchEdit && m_catalogSearchEdit->text() == text) {
+            m_apiClient->getIndicatorCatalog(text);
+        }
+    });
+}
+
+// ============================================================
+// IM-05: 数据资产目录
+// ============================================================
+void IndicatorPage::loadCatalog()
+{
+    m_apiClient->getIndicatorCatalog();
+}
+
+void IndicatorPage::onCatalogFinished(const ApiResponse& response)
+{
+    if (!response.isSuccess()) {
+        return;
+    }
+    // 直接渲染到目录组件，无论当前是否可见
+    m_catalogWidget->loadCatalog(response.data);
+    // 确保组件在布局后可见
+    m_catalogWidget->updateGeometry();
 }
