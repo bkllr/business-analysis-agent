@@ -3,6 +3,9 @@
 #include "../config/AppConfig.h"
 #include "../config/Constants.h"
 #include <QNetworkReply>
+#include <QHttpMultiPart>
+#include <QHttpPart>
+#include <QFileInfo>
 #include <QTimer>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -417,5 +420,170 @@ void ApiClient::getTaskStatus()
 {
     getJson(Constants::Api::ADMIN_TASKS, {}, [this](const ApiResponse& r) {
         emit taskStatusFinished(r);
+    });
+}
+
+
+// ============================================================
+// P1-1: 根因关联分析
+// ============================================================
+void ApiClient::analyzeRootCause(const QString& indicatorCode, const QString& period,
+                                  const QString& provinceCode, int topN)
+{
+    QJsonObject body;
+    body["indicator_code"] = indicatorCode;
+    body["period"] = period;
+    if (!provinceCode.isEmpty()) body["province_code"] = provinceCode;
+    body["top_n"] = topN;
+    postJson("/api/analysis/root-cause", body, [this](const ApiResponse& resp) {
+        emit rootCauseFinished(resp);
+    });
+}
+
+// ============================================================
+// P1-2: 专题分析
+// ============================================================
+void ApiClient::getTopics()
+{
+    getJson("/api/analysis/topics", {}, [this](const ApiResponse& resp) {
+        emit topicAnalysisFinished(resp);
+    });
+}
+
+void ApiClient::analyzeTopic(const QString& topicCode, const QString& period,
+                              const QString& provinceCode)
+{
+    QJsonObject body;
+    body["topic_code"] = topicCode;
+    body["period"] = period;
+    if (!provinceCode.isEmpty()) body["province_code"] = provinceCode;
+    postJson("/api/analysis/topic", body, [this](const ApiResponse& resp) {
+        emit topicAnalysisFinished(resp);
+    });
+}
+
+// ============================================================
+// P1-3: 报告模板管理
+// ============================================================
+void ApiClient::getReportTemplates()
+{
+    getJson("/api/report/templates", {}, [this](const ApiResponse& resp) {
+        emit reportTemplatesFinished(resp);
+    });
+}
+
+void ApiClient::createReportTemplate(const QJsonObject& data)
+{
+    postJson("/api/report/templates", data, [this](const ApiResponse& resp) {
+        emit reportTemplateActionFinished(resp);
+    });
+}
+
+void ApiClient::updateReportTemplate(int id, const QJsonObject& data)
+{
+    putJson(QString("/api/report/templates/%1").arg(id), data, [this](const ApiResponse& resp) {
+        emit reportTemplateActionFinished(resp);
+    });
+}
+
+void ApiClient::deleteReportTemplate(int id)
+{
+    deleteJson(QString("/api/report/templates/%1").arg(id), [this](const ApiResponse& resp) {
+        emit reportTemplateActionFinished(resp);
+    });
+}
+
+void ApiClient::generateFromTemplate(int templateId, const QString& month)
+{
+    QMap<QString, QString> params;
+    params["month"] = month;
+    postJson(QString("/api/report/templates/%1/generate?month=%2").arg(templateId).arg(month),
+             QJsonObject(), [this](const ApiResponse& resp) {
+        emit generateFromTemplateFinished(resp);
+    });
+}
+
+// ============================================================
+// P1-4: 指标血缘与版本
+// ============================================================
+void ApiClient::getIndicatorLineage(const QString& code)
+{
+    getJson(QString("/api/indicators/%1/lineage").arg(code), {}, [this](const ApiResponse& resp) {
+        emit indicatorLineageFinished(resp);
+    });
+}
+
+void ApiClient::addLineageRelation(const QString& code, const QString& upstreamCode,
+                                    const QString& relationType, const QString& description)
+{
+    QMap<QString, QString> params;
+    params["upstream_code"] = upstreamCode;
+    params["relation_type"] = relationType;
+    if (!description.isEmpty()) params["description"] = description;
+    // POST with query params
+    QString path = QString("/api/indicators/%1/lineage?upstream_code=%2&relation_type=%3")
+        .arg(code).arg(upstreamCode).arg(relationType);
+    if (!description.isEmpty()) path += "&description=" + description;
+    postJson(path, QJsonObject(), [this](const ApiResponse& resp) {
+        emit lineageActionFinished(resp);
+    });
+}
+
+void ApiClient::deleteLineageRelation(const QString& code, int relationId)
+{
+    deleteJson(QString("/api/indicators/%1/lineage/%2").arg(code).arg(relationId),
+               [this](const ApiResponse& resp) {
+        emit lineageActionFinished(resp);
+    });
+}
+
+void ApiClient::getIndicatorVersions(const QString& code)
+{
+    getJson(QString("/api/indicators/%1/versions").arg(code), {}, [this](const ApiResponse& resp) {
+        emit indicatorVersionsFinished(resp);
+    });
+}
+
+void ApiClient::createIndicatorVersion(const QString& code, const QString& changeReason)
+{
+    postJson(QString("/api/indicators/%1/versions?change_reason=%2").arg(code).arg(changeReason),
+             QJsonObject(), [this](const ApiResponse& resp) {
+        emit createVersionFinished(resp);
+    });
+}
+
+// ============================================================
+// P1-5: CSV 文件上传
+// ============================================================
+void ApiClient::uploadCsv(int sourceId, const QString& filePath)
+{
+    QFile* file = new QFile(filePath);
+    if (!file->open(QIODevice::ReadOnly)) {
+        ApiResponse resp = ApiResponse::networkError("无法打开文件: " + filePath);
+        emit uploadCsvFinished(resp);
+        delete file;
+        return;
+    }
+
+    QHttpMultiPart* multiPart = new QHttpMultiPart(QHttpMultiPart::FormDataType);
+    QHttpPart filePart;
+    filePart.setHeader(QNetworkRequest::ContentDispositionHeader,
+                       QVariant("form-data; name=\"file\"; filename=\"" +
+                                QFileInfo(filePath).fileName() + "\""));
+    filePart.setHeader(QNetworkRequest::ContentTypeHeader,
+                       QVariant("text/csv"));
+    filePart.setBodyDevice(file);
+    file->setParent(multiPart);
+    multiPart->append(filePart);
+
+    QString url = QString("%1/api/ingestion/sources/%2/upload-csv").arg(m_baseUrl).arg(sourceId);
+    QNetworkRequest req(url);
+    if (!m_token.isEmpty())
+        req.setRawHeader("Authorization", ("Bearer " + m_token).toUtf8());
+
+    QNetworkReply* reply = m_manager->post(req, multiPart);
+    multiPart->setParent(reply);
+    connectReplyHandlers(reply, [this](const ApiResponse& resp) {
+        emit uploadCsvFinished(resp);
     });
 }

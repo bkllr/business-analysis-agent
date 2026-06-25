@@ -188,3 +188,68 @@ class AuditLog(Base):
     detail    = Column(Text, default="")
     ip_addr   = Column(String(64), default="")
     timestamp = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+# ============================================================
+# 专题分析主题 (P1-2)
+# ============================================================
+class AnalysisTopic(Base):
+    __tablename__ = "analysis_topics"
+
+    id          = Column(Integer, primary_key=True, index=True)
+    code        = Column(String(64), unique=True, nullable=False)
+    name        = Column(String(128), nullable=False)
+    description = Column(Text, default="")
+    sections    = Column(JSON, default=list)   # [{"type":"trend","title":"...","indicator_code":"..."}]
+    is_active   = Column(Boolean, default=True)
+    created_at  = Column(DateTime, default=datetime.utcnow)
+
+
+# ============================================================
+# 报告模板 (P1-3)
+# ============================================================
+class ReportTemplate(Base):
+    __tablename__ = "report_templates"
+
+    id               = Column(Integer, primary_key=True, index=True)
+    name             = Column(String(128), nullable=False)
+    description      = Column(Text, default="")
+    report_type      = Column(SAEnum(ReportType), nullable=False, default=ReportType.word)
+    config           = Column(JSON, default=dict)
+    schedule_enabled = Column(Boolean, default=False)
+    schedule_cron    = Column(String(64), default="")
+    is_active        = Column(Boolean, default=True)
+    created_by       = Column(Integer, ForeignKey("users.id"))
+    created_at       = Column(DateTime, default=datetime.utcnow)
+    updated_at       = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+# ============================================================
+# 指标血缘与版本追溯 (P1-4)
+# ============================================================
+class IndicatorLineage(Base):
+    """指标血缘关系：记录指标之间的上下游依赖"""
+    __tablename__ = "indicator_lineage"
+
+    id              = Column(Integer, primary_key=True, index=True)
+    upstream_code   = Column(String(64), nullable=False, index=True)   # 上游指标
+    downstream_code = Column(String(64), nullable=False, index=True)   # 下游指标
+    relation_type   = Column(String(32), default="derived")            # derived/aggregated/input
+    description     = Column(String(256), default="")
+    created_at      = Column(DateTime, default=datetime.utcnow)
+
+
+class IndicatorVersion(Base):
+    """指标版本追溯：记录指标定义的每次变更"""
+    __tablename__ = "indicator_versions"
+
+    id             = Column(Integer, primary_key=True, index=True)
+    indicator_code = Column(String(64), nullable=False, index=True)
+    version        = Column(Integer, nullable=False)
+    name           = Column(String(128))
+    unit           = Column(String(32), default="")
+    formula        = Column(Text, default="")       # 计算公式 / 采集规则描述
+    changed_by     = Column(Integer, ForeignKey("users.id"))
+    change_reason  = Column(String(256), default="")
+    snapshot       = Column(JSON, default=dict)     # 变更时的完整快照
+    created_at     = Column(DateTime, default=datetime.utcnow)

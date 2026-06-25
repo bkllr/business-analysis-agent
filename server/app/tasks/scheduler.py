@@ -122,6 +122,17 @@ def setup_scheduler():
     )
     logger.info("[Scheduler] 定时任务注册完成：daily_ingestion (每日 02:00)")
 
+    scheduler.add_job(
+        daily_report_push_job,
+        trigger="cron",
+        hour=8,
+        minute=0,
+        id="daily_report_push",
+        replace_existing=True,
+        misfire_grace_time=600,
+    )
+    logger.info("[Scheduler] 定时任务注册完成：daily_report_push (每日 08:00)")
+
 
 # ============================================================
 # FastAPI lifespan 上下文管理器
@@ -149,3 +160,93 @@ async def lifespan(app: FastAPI):
     # 关闭阶段
     logger.info("[Shutdown] 停止 APScheduler 调度器")
     scheduler.shutdown(wait=False)
+
+
+# ============================================================
+# P1-3: 定时报告推送任务
+# ============================================================
+
+def daily_report_push_job():
+    """
+    每日检查启用了定时推送的报告模板，按 cron 表达式匹配后自动生成报告。
+    每天早上 8:00 执行。
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+    logger.info("[Scheduler] 定时报告推送任务开始")
+
+    from ..database import SessionLocal
+    from ..models.orm_models import ReportTemplate, ReportTask, ReportType, TaskStatus, User
+    from ..services import report_service
+    from datetime import datetime
+    from croniter import croniter
+
+    db = SessionLocal()
+    success_count = 0
+    fail_count = 0
+
+    try:
+        templates = db.query(ReportTemplate).filter(
+            ReportTemplate.is_active == True,
+            ReportTemplate.schedule_enabled == True,
+        ).all()
+
+        now = datetime.now()
+
+        for tpl in templates:
+            if not tpl.schedule_cron:
+                continue
+            try:
+                # 检查当前时间是否匹配 cron 表达式
+                cron = croniter(tpl.schedule_cron, now)
+                prev = cron.get_prev(datetime)
+                # 如果上一次触发时间在一小时以内，则执行
+                if (now - prev).total_seconds() < 3600:
+                    rt = tpl.report_type
+                    if hasattr(rt, 'value'):
+                        rt_val = rt.value
+                    else:
+                        rt_val = str(rt)
+                    month_str = now.strftime("%Y-%m")
+                    task = ReportTask(
+                        month=month_str,
+                        report_type=rt if isinstance(rt, ReportType) else ReportType(rt_val),
+                        status=TaskStatus.pending,
+                        created_by=tpl.created_by,
+                        create_time=now,
+                    )
+                    db.add(task)
+                    db.commit()
+                    db.refresh(task)
+
+                    # 执行报告生成
+                    task.status = TaskStatus.running
+                    db.commit()
+                    owner = db.query(User).filter(User.id == tpl.created_by).first()
+                    try:
+                        if rt_val == "pdf":
+                            file_path = report_service.generate_pdf_report(db, task, owner)
+                        else:
+                            file_path = report_service.generate_word_report(db, task, owner)
+                        task.file_path = str(file_path)
+                        task.status = TaskStatus.success
+                        task.finish_time = datetime.utcnow()
+                        db.commit()
+                        success_count += 1
+                        logger.info(f"[Scheduler] 模板 #{tpl.id} ({tpl.name}) 报告生成成功")
+                    except Exception as e:
+                        task.status = TaskStatus.failed
+                        task.finish_time = datetime.utcnow()
+                        db.commit()
+                        fail_count += 1
+                        logger.error(f"[Scheduler] 模板 #{tpl.id} ({tpl.name}) 报告生成失败: {e}")
+            except Exception as e:
+                logger.warning(f"[Scheduler] 模板 #{tpl.id} cron 解析失败: {e}")
+                continue
+
+    except Exception as e:
+        logger.exception(f"[Scheduler] 定时报告推送任务异常: {e}")
+    finally:
+        db.close()
+
+    logger.info(f"[Scheduler] 定时报告推送任务结束。成功: {success_count}, 失败: {fail_count}")

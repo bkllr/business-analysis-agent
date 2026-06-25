@@ -1,8 +1,11 @@
 #include "IndicatorDetail.h"
 #include <QScrollArea>
+#include <QJsonArray>
+#include <QTableWidgetItem>
 
-IndicatorDetail::IndicatorDetail(QWidget* parent)
+IndicatorDetail::IndicatorDetail(IApiClient* apiClient, QWidget* parent)
     : QWidget(parent)
+    , m_apiClient(apiClient)
 {
     setupUi();
 }
@@ -87,6 +90,67 @@ void IndicatorDetail::setupUi()
     btnLayout->addWidget(m_saveBtn);
     btnLayout->addWidget(m_cancelBtn);
     outerLayout->addWidget(btnRow);
+
+    // P1-4: 血缘与版本标签页
+    m_tabWidget = new QTabWidget(this);
+    m_tabWidget->setFixedHeight(220);
+
+    // ---- 血缘 Tab ----
+    auto* lineageTab = new QWidget();
+    auto* lineageLayout = new QVBoxLayout(lineageTab);
+    lineageLayout->setContentsMargins(8, 8, 8, 8);
+
+    m_lineageHint = new QLabel("请选择一个指标查看血缘关系", lineageTab);
+    m_lineageHint->setObjectName("hintText");
+    m_lineageHint->setAlignment(Qt::AlignCenter);
+    lineageLayout->addWidget(m_lineageHint);
+
+    m_lineageTable = new QTableWidget(lineageTab);
+    m_lineageTable->setObjectName("dataTable");
+    m_lineageTable->setColumnCount(4);
+    m_lineageTable->setHorizontalHeaderLabels({"方向", "指标编码", "关系", "说明"});
+    m_lineageTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    m_lineageTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    m_lineageTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    m_lineageTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+    m_lineageTable->verticalHeader()->setVisible(false);
+    m_lineageTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_lineageTable->setVisible(false);
+    lineageLayout->addWidget(m_lineageTable);
+
+    m_tabWidget->addTab(lineageTab, "血缘关系");
+
+    // ---- 版本 Tab ----
+    auto* versionTab = new QWidget();
+    auto* versionLayout = new QVBoxLayout(versionTab);
+    versionLayout->setContentsMargins(8, 8, 8, 8);
+
+    m_versionHint = new QLabel("请选择一个指标查看版本历史", versionTab);
+    m_versionHint->setObjectName("hintText");
+    m_versionHint->setAlignment(Qt::AlignCenter);
+    versionLayout->addWidget(m_versionHint);
+
+    m_versionTable = new QTableWidget(versionTab);
+    m_versionTable->setObjectName("dataTable");
+    m_versionTable->setColumnCount(4);
+    m_versionTable->setHorizontalHeaderLabels({"版本", "名称", "单位", "变更说明"});
+    m_versionTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    m_versionTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    m_versionTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    m_versionTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+    m_versionTable->verticalHeader()->setVisible(false);
+    m_versionTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_versionTable->setVisible(false);
+    versionLayout->addWidget(m_versionTable);
+
+    m_tabWidget->addTab(versionTab, "版本历史");
+    outerLayout->addWidget(m_tabWidget);
+
+    // 连接信号
+    connect(m_apiClient, &IApiClient::indicatorLineageFinished,
+            this, &IndicatorDetail::onLineageLoaded);
+    connect(m_apiClient, &IApiClient::indicatorVersionsFinished,
+            this, &IndicatorDetail::onVersionsLoaded);
 
     outerLayout->addStretch();
 }
@@ -177,4 +241,99 @@ void IndicatorDetail::setReadOnly(bool ro)
     m_sourceEdit->setReadOnly(ro);
     m_calcEdit->setReadOnly(ro);
     m_deptEdit->setReadOnly(ro);
+}
+
+
+// ============================================================
+// P1-4: 指标血缘与版本
+// ============================================================
+void IndicatorDetail::loadLineage(const QString& code)
+{
+    m_lineageHint->setText("加载中...");
+    m_lineageHint->setVisible(true);
+    m_lineageTable->setVisible(false);
+    m_apiClient->getIndicatorLineage(code);
+}
+
+void IndicatorDetail::loadVersions(const QString& code)
+{
+    m_versionHint->setText("加载中...");
+    m_versionHint->setVisible(true);
+    m_versionTable->setVisible(false);
+    m_apiClient->getIndicatorVersions(code);
+}
+
+void IndicatorDetail::onLineageLoaded(const ApiResponse& response)
+{
+    if (!response.isSuccess()) {
+        m_lineageHint->setText("加载失败");
+        return;
+    }
+
+    QJsonObject data = response.data;
+    QJsonArray upstream = data["upstream"].toArray();
+    QJsonArray downstream = data["downstream"].toArray();
+
+    int total = upstream.size() + downstream.size();
+    if (total == 0) {
+        m_lineageHint->setText("无血缘关系");
+        return;
+    }
+
+    m_lineageHint->setVisible(false);
+    m_lineageTable->setVisible(true);
+    m_lineageTable->setRowCount(total);
+
+    int row = 0;
+    auto fillRow = [&](const QJsonArray& arr, const QString& direction) {
+        for (const auto& v : arr) {
+            QJsonObject obj = v.toObject();
+            auto* dirItem = new QTableWidgetItem(direction);
+            if (direction == "上游")
+                dirItem->setForeground(QColor("#3b82f6"));
+            else
+                dirItem->setForeground(QColor("#10B981"));
+            m_lineageTable->setItem(row, 0, dirItem);
+            m_lineageTable->setItem(row, 1, new QTableWidgetItem(obj["code"].toString()));
+            m_lineageTable->setItem(row, 2, new QTableWidgetItem(obj["relation_type"].toString()));
+            m_lineageTable->setItem(row, 3, new QTableWidgetItem(obj["description"].toString()));
+            ++row;
+        }
+    };
+    fillRow(upstream, "上游");
+    fillRow(downstream, "下游");
+}
+
+void IndicatorDetail::onVersionsLoaded(const ApiResponse& response)
+{
+    if (!response.isSuccess()) {
+        m_versionHint->setText("加载失败");
+        return;
+    }
+
+    QJsonArray items = response.data["items"].toArray();
+    // Also handle single item vs items
+    if (items.isEmpty()) {
+        // Try response.data itself as single item
+        if (response.data.contains("version")) {
+            items = QJsonArray{response.data};
+        }
+    }
+    if (items.isEmpty()) {
+        m_versionHint->setText("无版本记录");
+        return;
+    }
+
+    m_versionHint->setVisible(false);
+    m_versionTable->setVisible(true);
+    m_versionTable->setRowCount(items.size());
+
+    for (int i = 0; i < items.size(); ++i) {
+        QJsonObject v = items[i].toObject();
+        m_versionTable->setItem(i, 0, new QTableWidgetItem(
+            QString("v%1").arg(v["version"].toInt())));
+        m_versionTable->setItem(i, 1, new QTableWidgetItem(v["name"].toString()));
+        m_versionTable->setItem(i, 2, new QTableWidgetItem(v["unit"].toString()));
+        m_versionTable->setItem(i, 3, new QTableWidgetItem(v["change_reason"].toString()));
+    }
 }

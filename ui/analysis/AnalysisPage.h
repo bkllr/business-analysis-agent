@@ -6,6 +6,7 @@
 #include <QScrollArea>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
+#include <QTableWidget>
 #include <QLabel>
 #include "../../core/network/IApiClient.h"
 #include "../../core/network/ApiResponse.h"
@@ -34,14 +35,20 @@ private slots:
     void onAnalyzeFinished(const ApiResponse& response);
     void onIndicatorsFinished(const ApiResponse& response);
     void onAnalysisTypeChanged(const QString& type);
+    void onRootCauseClicked();
+    void onRootCauseFinished(const ApiResponse& response);
+    void onTopicSelected();
+    void onTopicAnalysisFinished(const ApiResponse& response);
 
 private:
     void setupUi();
     void loadIndicators();
+    void loadTopics();
     void updateCityCombo(const QString& provinceCode);
     void showYoYResult(const AnalysisResult& result);
     void showTrendResult(const AnalysisResult& result);
     void showRankingResult(const AnalysisResult& result);
+    void showRootCauseResult(const QJsonObject& data);
     void clearResults();
     void setLoading(bool loading);
 
@@ -57,7 +64,9 @@ private:
     QPushButton*    m_trendBtn        = nullptr;
     QPushButton*    m_rankBtn         = nullptr;
     QPushButton*    m_anomalyBtn      = nullptr;
+    QPushButton*    m_rootCauseBtn    = nullptr;
     QPushButton*    m_analyzeBtn      = nullptr;
+    QComboBox*      m_topicCombo      = nullptr;
     QLabel*         m_loadingLabel    = nullptr;
 
     // 结果区
@@ -66,6 +75,7 @@ private:
     QVBoxLayout*    m_resultLayout    = nullptr;
     TrendChart*     m_trendChart      = nullptr;
     RankingTable*   m_rankingTable    = nullptr;
+    QTableWidget*   m_rootCauseTable  = nullptr;
     QLabel*         m_emptyHint       = nullptr;
 
     QString         m_currentType    = "yoy";  // yoy|mom|trend|ranking|anomaly

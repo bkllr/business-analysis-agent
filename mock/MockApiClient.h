@@ -58,6 +58,28 @@ public:
                       const QString& userId = QString()) override;
     void getTaskStatus() override;
 
+    // ==================== P1 新增 ====================
+    void analyzeRootCause(const QString& indicatorCode,
+                          const QString& period,
+                          const QString& provinceCode = QString(),
+                          int anomalyLevel = 0) override;
+    void getTopics() override;
+    void analyzeTopic(const QString& topicCode,
+                      const QString& period,
+                      const QString& provinceCode = QString()) override;
+    void getReportTemplates() override;
+    void createReportTemplate(const QJsonObject& data) override;
+    void updateReportTemplate(int id, const QJsonObject& data) override;
+    void deleteReportTemplate(int id) override;
+    void generateFromTemplate(int templateId, const QString& month) override;
+    void getIndicatorLineage(const QString& code) override;
+    void addLineageRelation(const QString& code, const QString& upstreamCode,
+                            const QString& relationType, const QString& description) override;
+    void deleteLineageRelation(const QString& code, int relationId) override;
+    void getIndicatorVersions(const QString& code) override;
+    void createIndicatorVersion(const QString& code, const QString& changeReason) override;
+    void uploadCsv(int sourceId, const QString& filePath) override;
+
 private:
     // 通用延迟发射信号方法
     void emitDelayed(const QString& signalName, const QString& mockKey);

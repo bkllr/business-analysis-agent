@@ -345,3 +345,146 @@ void MockApiClient::getTaskStatus()
         emit taskStatusFinished(ApiResponse::fromJson(json));
     });
 }
+
+// ============================================================
+// P1: 根因分析 & 专题
+// ============================================================
+void MockApiClient::analyzeRootCause(const QString&, const QString&, const QString&, int)
+{
+    QByteArray json = MockDataProvider::loadJson(MockDataProvider::instance()->getPath("analysis_yoy"));
+    emitResponseDelayed([this, json]() {
+        emit rootCauseFinished(ApiResponse::fromJson(json));
+    });
+}
+
+void MockApiClient::getTopics()
+{
+    QByteArray json = R"({"code":200,"message":"success","data":{"items":[
+        {"code":"revenue_anomaly","name":"营收异常分析","category":"revenue"},
+        {"code":"user_churn","name":"用户流失分析","category":"customer"},
+        {"code":"network_fault","name":"网络故障分析","category":"network"}
+    ]}})";
+    emitResponseDelayed([this, json]() {
+        emit topicAnalysisFinished(ApiResponse::fromJson(json));
+    });
+}
+
+void MockApiClient::analyzeTopic(const QString& topicCode, const QString&, const QString&)
+{
+    QByteArray json = MockDataProvider::loadJson(MockDataProvider::instance()->getPath("analysis_trend"));
+    emitResponseDelayed([this, json, topicCode]() {
+        Q_UNUSED(topicCode);
+        emit topicAnalysisFinished(ApiResponse::fromJson(json));
+    });
+}
+
+// ============================================================
+// P1: 报告模板管理
+// ============================================================
+void MockApiClient::getReportTemplates()
+{
+    QByteArray json = R"({"code":200,"message":"success","data":{"items":[
+        {"id":1,"name":"月度经营分析报告","report_type":"word","schedule_enabled":true,"schedule_cron":"0 0 5 * *"},
+        {"id":2,"name":"季度营收简报","report_type":"pdf","schedule_enabled":false,"schedule_cron":""}
+    ]}})";
+    emitResponseDelayed([this, json]() {
+        emit reportTemplatesFinished(ApiResponse::fromJson(json));
+    });
+}
+
+void MockApiClient::createReportTemplate(const QJsonObject& data)
+{
+    QByteArray json = QString(R"({"code":200,"message":"模板创建成功","data":{"id":99}})").toUtf8();
+    Q_UNUSED(data);
+    emitResponseDelayed([this, json]() {
+        emit reportTemplateActionFinished(ApiResponse::fromJson(json));
+    });
+}
+
+void MockApiClient::updateReportTemplate(int id, const QJsonObject& data)
+{
+    Q_UNUSED(id); Q_UNUSED(data);
+    QByteArray json = R"({"code":200,"message":"模板更新成功","data":{}})";
+    emitResponseDelayed([this, json]() {
+        emit reportTemplateActionFinished(ApiResponse::fromJson(json));
+    });
+}
+
+void MockApiClient::deleteReportTemplate(int id)
+{
+    Q_UNUSED(id);
+    QByteArray json = R"({"code":200,"message":"模板删除成功","data":{}})";
+    emitResponseDelayed([this, json]() {
+        emit reportTemplateActionFinished(ApiResponse::fromJson(json));
+    });
+}
+
+void MockApiClient::generateFromTemplate(int templateId, const QString& month)
+{
+    QByteArray json = QString(R"({"code":200,"message":"success","data":{"task_id":20,"status":"generating","template_id":%1,"month":"%2"}})").arg(templateId).arg(month).toUtf8();
+    emitResponseDelayed([this, json]() {
+        emit generateFromTemplateFinished(ApiResponse::fromJson(json));
+    });
+}
+
+// ============================================================
+// P1: 指标血缘 & 版本
+// ============================================================
+void MockApiClient::getIndicatorLineage(const QString&)
+{
+    QByteArray json = R"({"code":200,"message":"success","data":{"items":[
+        {"id":1,"upstream_code":"cloud_revenue","upstream_name":"云业务收入","relation":"派生","description":"按业务类型拆分"},
+        {"id":2,"upstream_code":"broadband_revenue","upstream_name":"宽带收入","relation":"派生","description":"按业务类型拆分"}
+    ]}})";
+    emitResponseDelayed([this, json]() {
+        emit indicatorLineageFinished(ApiResponse::fromJson(json));
+    });
+}
+
+void MockApiClient::addLineageRelation(const QString&, const QString&, const QString&, const QString&)
+{
+    QByteArray json = R"({"code":200,"message":"血缘关系添加成功","data":{}})";
+    emitResponseDelayed([this, json]() {
+        emit lineageActionFinished(ApiResponse::fromJson(json));
+    });
+}
+
+void MockApiClient::deleteLineageRelation(const QString&, int)
+{
+    QByteArray json = R"({"code":200,"message":"血缘关系删除成功","data":{}})";
+    emitResponseDelayed([this, json]() {
+        emit lineageActionFinished(ApiResponse::fromJson(json));
+    });
+}
+
+void MockApiClient::getIndicatorVersions(const QString&)
+{
+    QByteArray json = R"({"code":200,"message":"success","data":{"items":[
+        {"version":3,"code":"revenue","name":"营收","unit":"亿元","change_reason":"更新计算口径：计入政企业务","created_at":"2026-05-15T10:00:00"},
+        {"version":2,"code":"revenue","name":"营收","unit":"亿元","change_reason":"更新数据源：新增云业务系统","created_at":"2026-01-10T08:30:00"},
+        {"version":1,"code":"revenue","name":"营收","unit":"亿元","change_reason":"初始版本","created_at":"2025-06-01T09:00:00"}
+    ]}})";
+    emitResponseDelayed([this, json]() {
+        emit indicatorVersionsFinished(ApiResponse::fromJson(json));
+    });
+}
+
+void MockApiClient::createIndicatorVersion(const QString&, const QString&)
+{
+    QByteArray json = R"({"code":200,"message":"版本创建成功","data":{"version":4}})";
+    emitResponseDelayed([this, json]() {
+        emit createVersionFinished(ApiResponse::fromJson(json));
+    });
+}
+
+// ============================================================
+// P1: CSV 上传
+// ============================================================
+void MockApiClient::uploadCsv(int sourceId, const QString& filePath)
+{
+    QByteArray json = QString(R"({"code":200,"message":"CSV上传成功","data":{"source_id":%1,"file":"%2","rows_imported":1500}})").arg(sourceId).arg(filePath).toUtf8();
+    emitResponseDelayed([this, json]() {
+        emit uploadCsvFinished(ApiResponse::fromJson(json));
+    });
+}
+

@@ -9,10 +9,12 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 
 from ..database import get_db
-from ..models import User, IndicatorWideTable, IndicatorDef, IndicatorCategory
+from ..models import User, IndicatorWideTable, IndicatorDef, IndicatorCategory, AnalysisTopic
 from ..schemas import (
     ApiResponse, AnalyzeRequest, AnalysisItem, AnalysisResponse,
-    ChartData, ChartSeries, ChartAnnotation
+    ChartData, ChartSeries, ChartAnnotation,
+    RootCauseRequest, RootCauseItem, RootCauseResponse,
+    TopicSection, TopicInfo, TopicAnalysisRequest, TopicAnalysisResponse,
 )
 from ..auth import get_current_user
 from ..middleware.geo_filter import apply_province_filter
@@ -391,3 +393,295 @@ def analyze_anomaly(
         items=items,
         chart=chart,
     ))
+
+
+# ============================================================
+# P1-1: 根因关联分析
+# ============================================================
+@router.post("/root-cause")
+def analyze_root_cause(
+    req: RootCauseRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """根因关联分析：异常指标在同分类下找变化方向一致的相关指标"""
+    threshold = settings.anomaly_threshold_pct
+    prev_period = _prev_year_period(req.period)
+
+    target_rows = _build_query(
+        db, req.indicator_code, [req.period, prev_period],
+        req.province_code, current_user,
+    ).all()
+    t_cur = sum(r.value for r in target_rows if r.stat_period == req.period)
+    t_prev = sum(r.value for r in target_rows if r.stat_period == prev_period)
+    t_change = _calc_change_rate(t_cur, t_prev)
+    ind_name = _get_indicator_name(db, req.indicator_code)
+
+    is_anomaly = t_change is not None and abs(t_change) > threshold
+    if not is_anomaly:
+        return ApiResponse.ok(RootCauseResponse(
+            target_indicator=ind_name, target_period=req.period,
+            target_change_rate=round(t_change, 2) if t_change else None,
+            anomaly_detected=False, root_causes=[],
+        ))
+
+    ind_cat = db.query(IndicatorDef.category_code).filter(
+        IndicatorDef.code == req.indicator_code).scalar()
+    siblings = db.query(IndicatorDef).filter(
+        IndicatorDef.category_code == ind_cat,
+        IndicatorDef.code != req.indicator_code,
+        IndicatorDef.is_active == True,
+    ).all()
+    if not siblings:
+        return ApiResponse.ok(RootCauseResponse(
+            target_indicator=ind_name, target_period=req.period,
+            target_change_rate=round(t_change, 2) if t_change else None,
+            anomaly_detected=True, root_causes=[],
+        ))
+
+    from collections import defaultdict
+    codes = [s.code for s in siblings]
+    rows = db.query(IndicatorWideTable).filter(
+        IndicatorWideTable.indicator_code.in_(codes),
+        IndicatorWideTable.stat_period.in_([req.period, prev_period]),
+    ).all()
+    data = defaultdict(lambda: {"cur": 0.0, "prev": 0.0})
+    for r in rows:
+        k = r.indicator_code
+        if r.stat_period == req.period: data[k]["cur"] += r.value
+        else: data[k]["prev"] += r.value
+
+    candidates = []
+    t_dir = "up" if (t_change or 0) > 0 else "down"
+    for s in siblings:
+        d = data.get(s.code, {"cur": 0.0, "prev": 0.0})
+        sc = _calc_change_rate(d["cur"], d["prev"])
+        if sc is None or abs(sc) < threshold: continue
+        if ("up" if sc > 0 else "down") != t_dir: continue
+        mag = max(abs(t_change), abs(sc), 1.0)
+        sim = max(0.0, min(1.0, 1.0 - abs(t_change - sc) / (2 * mag)))
+        cat = db.query(IndicatorCategory.name).filter(
+            IndicatorCategory.code == s.category_code).scalar() or ""
+        candidates.append(RootCauseItem(
+            indicator_code=s.code, indicator_name=s.name,
+            category_name=cat, current_change_rate=round(sc, 2),
+            correlation_score=round(sim, 3),
+            anomaly_direction=t_dir,
+            explanation=f"{s.name}同比{sc:+.1f}%，与{ind_name}({t_change:+.1f}%)同向",
+        ))
+    candidates.sort(key=lambda x: x.correlation_score, reverse=True)
+    return ApiResponse.ok(RootCauseResponse(
+        target_indicator=ind_name, target_period=req.period,
+        target_change_rate=round(t_change, 2) if t_change else None,
+        anomaly_detected=True, root_causes=candidates[: req.top_n],
+    ))
+# ============================================================
+# P1-2: 涓撻鍒嗘瀽 鈥斺€?棰勫畾涔変富棰?+ 涓€閿鎸囨爣鍒嗘瀽
+# ============================================================
+@router.get("/topics")
+def list_topics(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """鍒楀嚭鎵€鏈夊彲鐢ㄧ殑涓撻鍒嗘瀽涓婚"""
+    topics = db.query(AnalysisTopic).filter(AnalysisTopic.is_active == True).all()
+    result = []
+    for t in topics:
+        sections = [TopicSection(
+            type=s.get("type", "trend"),
+            title=s.get("title", ""),
+            indicator_code=s.get("indicator_code", ""),
+        ) for s in (t.sections or [])]
+        result.append(TopicInfo(
+            id=t.id, code=t.code, name=t.name,
+            description=t.description or "", sections=sections,
+        ))
+    return ApiResponse.ok(result)
+
+
+@router.post("/topic")
+def analyze_topic(
+    req: TopicAnalysisRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Analyze topic with predefined multi-indicator sections"""
+    topic = db.query(AnalysisTopic).filter(
+        AnalysisTopic.code == req.topic_code,
+        AnalysisTopic.is_active == True,
+    ).first()
+    if not topic:
+        raise HTTPException(status_code=404, detail=f"Topic {req.topic_code} not found")
+
+    results = []
+    for sec in (topic.sections or []):
+        st = sec.get("type", "trend")
+        ind = sec.get("indicator_code", "")
+        ttl = sec.get("title", "")
+        if not ind:
+            continue
+        try:
+            if st == "trend":
+                periods = _get_period_range(req.period, months=6)
+                rows = _build_query(db, ind, periods, req.province_code, current_user).all()
+                pm = {}
+                for r in rows:
+                    pm[r.stat_period] = pm.get(r.stat_period, 0.0) + r.value
+                items = []
+                for p in periods:
+                    v = pm.get(p)
+                    items.append(AnalysisItem(label=p, current=round(v, 2) if v else 0.0))
+                items = list(reversed(items))
+                unit = _get_indicator_unit(db, ind)
+                iname = _get_indicator_name(db, ind)
+                chart = _build_line_chart(items, iname, unit) if items else None
+                results.append(AnalysisResponse(
+                    type="trend", title=ttl or f"{iname} 6-month trend",
+                    items=items, chart=chart))
+            elif st == "ranking":
+                rows = _build_query(db, ind, [req.period], req.province_code, current_user).all()
+                dm = _smart_aggregate(rows, req.province_code)
+                dim = "鍩庡競" if req.province_code else "鐪佷唤"
+                items = sorted(
+                    [AnalysisItem(label=c, current=round(v, 2)) for c, v in dm.items()],
+                    key=lambda x: x.current, reverse=True)
+                unit = _get_indicator_unit(db, ind)
+                iname = _get_indicator_name(db, ind)
+                chart = _build_horizontal_bar_chart(items, iname, unit, dim) if items else None
+                results.append(AnalysisResponse(
+                    type="ranking", title=ttl or f"{iname} {dim} ranking",
+                    items=items, chart=chart))
+            elif st == "yoy":
+                pp = _prev_year_period(req.period)
+                rows = _build_query(db, ind, [req.period, pp], req.province_code, current_user).all()
+                cm = _smart_aggregate([r for r in rows if r.stat_period == req.period], req.province_code)
+                pm = _smart_aggregate([r for r in rows if r.stat_period == pp], req.province_code)
+                dim = "鍩庡競" if req.province_code else "鐪佷唤"
+                items = []
+                for c in sorted(cm.keys()):
+                    cur = cm.get(c, 0.0)
+                    prev = pm.get(c)
+                    cr = _calc_change_rate(cur, prev) if prev else None
+                    items.append(AnalysisItem(
+                        label=c, current=round(cur, 2),
+                        previous=round(prev, 2) if prev else None,
+                        change_rate=cr,
+                        anomaly_flag=cr is not None and abs(cr) > settings.anomaly_threshold_pct))
+                unit = _get_indicator_unit(db, ind)
+                iname = _get_indicator_name(db, ind)
+                chart = _build_horizontal_bar_chart(items, iname, unit, dim) if items else None
+                results.append(AnalysisResponse(
+                    type="yoy", title=ttl or f"{iname} YoY analysis",
+                    items=items, chart=chart))
+        except Exception as e:
+            logger.warning(f"Topic analysis section failed: {sec}, {e}")
+            continue
+
+    return ApiResponse.ok(TopicAnalysisResponse(
+        topic_name=topic.name, period=req.period, sections=results))
+
+
+# ============================================================
+# P1-2: 专题分析 —— 预定义主题 + 一键多指标分析
+# ============================================================
+@router.get("/topics")
+def list_topics(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """List all available analysis topics"""
+    topics = db.query(AnalysisTopic).filter(AnalysisTopic.is_active == True).all()
+    result = []
+    for t in topics:
+        sections = [TopicSection(
+            type=s.get("type", "trend"),
+            title=s.get("title", ""),
+            indicator_code=s.get("indicator_code", ""),
+        ) for s in (t.sections or [])]
+        result.append(TopicInfo(
+            id=t.id, code=t.code, name=t.name,
+            description=t.description or "", sections=sections,
+        ))
+    return ApiResponse.ok(result)
+
+
+@router.post("/topic")
+def analyze_topic(
+    req: TopicAnalysisRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """专题分析：根据预定义主题一键完成多指标多维度分析"""
+    topic = db.query(AnalysisTopic).filter(
+        AnalysisTopic.code == req.topic_code,
+        AnalysisTopic.is_active == True,
+    ).first()
+    if not topic:
+        raise HTTPException(status_code=404, detail=f"专题 {req.topic_code} 不存在")
+
+    results = []
+    for sec in (topic.sections or []):
+        st = sec.get("type", "trend")
+        ind = sec.get("indicator_code", "")
+        ttl = sec.get("title", "")
+        if not ind:
+            continue
+        try:
+            if st == "trend":
+                periods = _get_period_range(req.period, months=6)
+                rows = _build_query(db, ind, periods, req.province_code, current_user).all()
+                pm = {}
+                for r in rows:
+                    pm[r.stat_period] = pm.get(r.stat_period, 0.0) + r.value
+                items = []
+                for p in periods:
+                    v = pm.get(p)
+                    items.append(AnalysisItem(label=p, current=round(v, 2) if v else 0.0))
+                items = list(reversed(items))
+                unit = _get_indicator_unit(db, ind)
+                iname = _get_indicator_name(db, ind)
+                chart = _build_line_chart(items, iname, unit) if items else None
+                results.append(AnalysisResponse(
+                    type="trend", title=ttl or f"{iname} 近6个月趋势",
+                    items=items, chart=chart))
+            elif st == "ranking":
+                rows = _build_query(db, ind, [req.period], req.province_code, current_user).all()
+                dm = _smart_aggregate(rows, req.province_code)
+                dim = "城市" if req.province_code else "省份"
+                items = sorted(
+                    [AnalysisItem(label=c, current=round(v, 2)) for c, v in dm.items()],
+                    key=lambda x: x.current, reverse=True)
+                unit = _get_indicator_unit(db, ind)
+                iname = _get_indicator_name(db, ind)
+                chart = _build_horizontal_bar_chart(items, iname, unit, dim) if items else None
+                results.append(AnalysisResponse(
+                    type="ranking", title=ttl or f"{iname} {dim}排名",
+                    items=items, chart=chart))
+            elif st == "yoy":
+                pp = _prev_year_period(req.period)
+                rows = _build_query(db, ind, [req.period, pp], req.province_code, current_user).all()
+                cm = _smart_aggregate([r for r in rows if r.stat_period == req.period], req.province_code)
+                pm = _smart_aggregate([r for r in rows if r.stat_period == pp], req.province_code)
+                dim = "城市" if req.province_code else "省份"
+                items = []
+                for c in sorted(cm.keys()):
+                    cur = cm.get(c, 0.0)
+                    prev = pm.get(c)
+                    cr = _calc_change_rate(cur, prev) if prev else None
+                    items.append(AnalysisItem(
+                        label=c, current=round(cur, 2),
+                        previous=round(prev, 2) if prev else None,
+                        change_rate=cr,
+                        anomaly_flag=cr is not None and abs(cr) > settings.anomaly_threshold_pct))
+                unit = _get_indicator_unit(db, ind)
+                iname = _get_indicator_name(db, ind)
+                chart = _build_horizontal_bar_chart(items, iname, unit, dim) if items else None
+                results.append(AnalysisResponse(
+                    type="yoy", title=ttl or f"{iname} 同比分析",
+                    items=items, chart=chart))
+        except Exception as e:
+            logger.warning(f"Topic analysis section failed: {sec}, {e}")
+            continue
+
+    return ApiResponse.ok(TopicAnalysisResponse(
+        topic_name=topic.name, period=req.period, sections=results))

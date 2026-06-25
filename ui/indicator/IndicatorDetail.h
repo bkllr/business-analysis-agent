@@ -4,10 +4,15 @@
 #include <QLineEdit>
 #include <QTextEdit>
 #include <QPushButton>
+#include <QTabWidget>
+#include <QTableWidget>
+#include <QHeaderView>
 #include <QFormLayout>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include "../../core/models/IndicatorDef.h"
+#include "../../core/network/IApiClient.h"
+#include "../../core/network/ApiResponse.h"
 #include "../../core/auth/UserModel.h"
 
 // ============================================================
@@ -18,10 +23,12 @@ class IndicatorDetail : public QWidget
 {
     Q_OBJECT
 public:
-    explicit IndicatorDetail(QWidget* parent = nullptr);
+    explicit IndicatorDetail(IApiClient* apiClient, QWidget* parent = nullptr);
 
     void setIndicator(const IndicatorDef& indicator);
     void setEditable(bool editable);
+    void loadLineage(const QString& code);
+    void loadVersions(const QString& code);
     void clear();
 
 signals:
@@ -31,6 +38,8 @@ private slots:
     void onEditClicked();
     void onSaveClicked();
     void onCancelClicked();
+    void onLineageLoaded(const ApiResponse& response);
+    void onVersionsLoaded(const ApiResponse& response);
 
 private:
     void setupUi();
@@ -51,6 +60,12 @@ private:
     QPushButton*  m_cancelBtn   = nullptr;
 
     IndicatorDef  m_current;
-    bool          m_editable = false;
-    bool          m_editing  = false;
+    IApiClient*    m_apiClient  = nullptr;
+    QTabWidget*    m_tabWidget  = nullptr;
+    QTableWidget*  m_lineageTable  = nullptr;
+    QTableWidget*  m_versionTable  = nullptr;
+    QLabel*        m_lineageHint   = nullptr;
+    QLabel*        m_versionHint   = nullptr;
+    bool           m_editable = false;
+    bool           m_editing  = false;
 };

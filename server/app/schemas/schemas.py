@@ -141,10 +141,70 @@ class AnalysisItem(BaseModel):
 
 
 class AnalysisResponse(BaseModel):
-    type: str             # yoy/mom/trend/ranking/anomaly
+    type: str             # yoy/mom/trend/ranking/anomaly/root_cause/topic
     title: str = ""
     items: List[AnalysisItem] = []
     chart: Optional[ChartData] = None
+
+
+# ============================================================
+# 根因关联分析 Schemas (P1-1)
+# ============================================================
+class RootCauseRequest(BaseModel):
+    indicator_code: str
+    period: str           # "2024-05"
+    province_code: str = ""
+    top_n: int = 5        # 返回 Top N 关联指标
+
+
+class RootCauseItem(BaseModel):
+    indicator_code: str
+    indicator_name: str
+    category_name: str = ""
+    current_change_rate: Optional[float] = None  # 该指标同比变化率
+    correlation_score: float = 0.0                # 0~1，异常模式相似度
+    anomaly_direction: str = ""                   # "up" / "down"
+    explanation: str = ""
+
+
+class RootCauseResponse(BaseModel):
+    target_indicator: str
+    target_period: str
+    target_change_rate: Optional[float] = None
+    anomaly_detected: bool = False
+    root_causes: List[RootCauseItem] = []
+
+
+# ============================================================
+# 专题分析 Schemas (P1-2)
+# ============================================================
+class TopicSection(BaseModel):
+    type: str                 # trend / yoy / ranking
+    title: str
+    indicator_code: str
+
+
+class TopicInfo(BaseModel):
+    id: int
+    code: str
+    name: str
+    description: str = ""
+    sections: List[TopicSection] = []
+
+    class Config:
+        from_attributes = True
+
+
+class TopicAnalysisRequest(BaseModel):
+    topic_code: str
+    period: str               # "2024-05"
+    province_code: str = ""
+
+
+class TopicAnalysisResponse(BaseModel):
+    topic_name: str
+    period: str
+    sections: List[AnalysisResponse] = []
 
 
 # ============================================================
@@ -312,3 +372,77 @@ class TaskStatusItem(BaseModel):
 
 class TaskStatusResponse(BaseModel):
     tasks: List[TaskStatusItem] = []
+
+
+# ============================================================
+# 报告模板 Schemas (P1-3)
+# ============================================================
+class ReportTemplateSchema(BaseModel):
+    id: int
+    name: str
+    description: str = ""
+    report_type: str = "word"
+    config: Optional[dict] = None
+    schedule_enabled: bool = False
+    schedule_cron: str = ""
+    is_active: bool = True
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class ReportTemplateCreateRequest(BaseModel):
+    name: str
+    description: str = ""
+    report_type: str = "word"
+    config: Optional[dict] = None
+    schedule_enabled: bool = False
+    schedule_cron: str = ""
+
+
+class ReportTemplateUpdateRequest(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    config: Optional[dict] = None
+    schedule_enabled: Optional[bool] = None
+    schedule_cron: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+# ============================================================
+# 指标血缘与版本追溯 Schemas (P1-4)
+# ============================================================
+class LineageRelation(BaseModel):
+    id: int
+    upstream_code: str
+    downstream_code: str
+    relation_type: str = "derived"
+    description: str = ""
+
+    class Config:
+        from_attributes = True
+
+
+class LineageGraph(BaseModel):
+    indicator_code: str
+    indicator_name: str = ""
+    upstream: List[LineageRelation] = []     # 谁依赖我
+    downstream: List[LineageRelation] = []   # 我依赖谁
+
+
+class IndicatorVersionItem(BaseModel):
+    id: int
+    indicator_code: str
+    version: int
+    name: str
+    unit: str = ""
+    formula: str = ""
+    changed_by: Optional[int] = None
+    change_reason: str = ""
+    snapshot: Optional[dict] = None
+    created_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
