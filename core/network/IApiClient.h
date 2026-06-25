@@ -41,6 +41,18 @@ public:
                          const QString& provinceCode = QString(),
                          const QString& cityCode = QString()) = 0;
 
+    // P1-1: 根因关联分析
+    virtual void analyzeRootCause(const QString& indicatorCode,
+                                   const QString& period,
+                                   const QString& provinceCode = QString(),
+                                   int topN = 5) = 0;
+
+    // P1-2: 专题分析
+    virtual void getTopics() = 0;
+    virtual void analyzeTopic(const QString& topicCode,
+                               const QString& period,
+                               const QString& provinceCode = QString()) = 0;
+
     // --------------------------------------------------------
     // 指标管理
     // --------------------------------------------------------
@@ -50,6 +62,15 @@ public:
     virtual void getIndicatorCatalog(const QString& search = QString()) = 0;
     virtual void createIndicator(const QJsonObject& indicatorData) = 0;
     virtual void updateIndicator(const QString& code, const QJsonObject& indicatorData) = 0;
+
+    // P1-4: 指标血缘与版本
+    virtual void getIndicatorLineage(const QString& code) = 0;
+    virtual void addLineageRelation(const QString& code, const QString& upstreamCode,
+                                     const QString& relationType = "derived",
+                                     const QString& description = "") = 0;
+    virtual void deleteLineageRelation(const QString& code, int relationId) = 0;
+    virtual void getIndicatorVersions(const QString& code) = 0;
+    virtual void createIndicatorVersion(const QString& code, const QString& changeReason) = 0;
 
     // --------------------------------------------------------
     // 数据接入
@@ -63,6 +84,9 @@ public:
     virtual void getIngestionLogs(int sourceId = 0, int limit = 20) = 0;
     virtual void getIngestionStats() = 0;
 
+    // P1-5: CSV 文件上传
+    virtual void uploadCsv(int sourceId, const QString& filePath) = 0;
+
     // --------------------------------------------------------
     // 报告生成
     // --------------------------------------------------------
@@ -70,6 +94,13 @@ public:
     virtual void getReportTasks(int limit = 10) = 0;
     virtual void downloadReport(int taskId, const QString& savePath) = 0;
     virtual void getAvailableMonths() = 0;
+
+    // P1-3: 报告模板管理
+    virtual void getReportTemplates() = 0;
+    virtual void createReportTemplate(const QJsonObject& data) = 0;
+    virtual void updateReportTemplate(int id, const QJsonObject& data) = 0;
+    virtual void deleteReportTemplate(int id) = 0;
+    virtual void generateFromTemplate(int templateId, const QString& month) = 0;
 
     // --------------------------------------------------------
     // 系统管理
@@ -96,6 +127,8 @@ signals:
 
     // 分析信号
     void analyzeFinished(const ApiResponse& response);
+    void rootCauseFinished(const ApiResponse& response);
+    void topicAnalysisFinished(const ApiResponse& response);
 
     // 指标管理信号
     void indicatorsFinished(const ApiResponse& response);
@@ -119,6 +152,20 @@ signals:
     void reportTasksFinished(const ApiResponse& response);
     void downloadReportFinished(bool success, const QString& filePath, const QString& errorMsg);
     void availableMonthsFinished(const ApiResponse& response);
+
+    // P1-3: 报告模板信号
+    void reportTemplatesFinished(const ApiResponse& response);
+    void reportTemplateActionFinished(const ApiResponse& response);
+    void generateFromTemplateFinished(const ApiResponse& response);
+
+    // P1-4: 指标血缘版本信号
+    void indicatorLineageFinished(const ApiResponse& response);
+    void lineageActionFinished(const ApiResponse& response);
+    void indicatorVersionsFinished(const ApiResponse& response);
+    void createVersionFinished(const ApiResponse& response);
+
+    // P1-5: CSV 上传信号
+    void uploadCsvFinished(const ApiResponse& response);
 
     // 系统管理信号
     void usersFinished(const ApiResponse& response);

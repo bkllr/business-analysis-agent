@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Optional
 
 import requests
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from sqlalchemy import create_engine as sa_create_engine
 from sqlalchemy.orm import Session
 
@@ -402,3 +402,116 @@ def list_logs(
     logs = query.order_by(IngestionTaskLog.start_time.desc()).limit(limit).all()
     items = [IngestionTaskLogSchema.model_validate(log) for log in logs]
     return ApiResponse.ok({"items": items, "total": len(items)})
+
+
+# ============================================================
+# P1-5: CSV 文件上传
+# ============================================================
+@router.post("/sources/{source_id}/upload-csv")
+async def upload_csv(
+    source_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    CSV 文件批量导入。
+    要求 CSV 列名与宽表字段名一致：
+    indicator_code, stat_period, province_code, city_code, value
+    """
+    import csv, io
+
+    source = db.query(IngestionSource).filter(
+        IngestionSource.id == source_id, IngestionSource.is_active == True
+    ).first()
+    if not source:
+        raise HTTPException(status_code=404, detail="数据源不存在")
+
+    if not file.filename or not file.filename.endswith(".csv"):
+        raise HTTPException(status_code=400, detail="仅支持 .csv 文件")
+
+    content = await file.read()
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = content.decode("gbk")
+
+    reader = csv.DictReader(io.StringIO(text))
+
+    # 质量校验数据收集
+    rows_for_check = []
+    insert_rows = []
+    skipped = 0
+
+    for row_num, row in enumerate(reader, start=2):
+        indicator_code = row.get("indicator_code", "").strip()
+        stat_period = row.get("stat_period", "").strip()
+        province_code = row.get("province_code", "").strip()
+        city_code = row.get("city_code", "").strip()
+        try:
+            value = float(row.get("value", 0))
+        except (ValueError, TypeError):
+            skipped += 1
+            continue
+
+        if not indicator_code or not stat_period or not province_code:
+            skipped += 1
+            continue
+
+        rows_for_check.append({
+            "indicator_code": indicator_code,
+            "stat_period": stat_period,
+            "province_code": province_code,
+            "city_code": city_code or "",
+            "value": value,
+        })
+        insert_rows.append(IndicatorWideTable(
+            indicator_code=indicator_code,
+            stat_period=stat_period,
+            province_code=province_code,
+            city_code=city_code or "",
+            value=value,
+        ))
+
+    if not insert_rows:
+        raise HTTPException(status_code=400, detail="CSV 中没有有效数据行")
+
+    # 质量校验
+    from ..services.quality_validator import run_quality_checks
+    quality = run_quality_checks(rows_for_check)
+
+    if not quality.passed:
+        detail_str = "; ".join(quality.details[:5])
+        raise HTTPException(
+            status_code=422,
+            detail=f"数据质量校验未通过: {detail_str}"
+        )
+
+    # 批量插入 (使用 INSERT ... ON DUPLICATE KEY UPDATE)
+    inserted = 0
+    for row in insert_rows:
+        db.add(row)
+        inserted += 1
+    db.commit()
+
+    # 记录任务日志
+    log = IngestionTaskLog(
+        source_id=source.id,
+        status=TaskStatus.success,
+        record_count=inserted,
+        start_time=datetime.utcnow(),
+    )
+    db.add(log)
+    db.commit()
+
+    return ApiResponse.ok({
+        "total_rows": len(insert_rows) + skipped,
+        "inserted": inserted,
+        "skipped": skipped,
+        "quality": {
+            "passed": quality.passed,
+            "null_rate": quality.null_rate,
+            "duplicate_count": quality.duplicate_count,
+            "valid_rows": quality.valid_rows,
+        },
+    }, message=f"CSV 导入完成，入库 {inserted} 条数据")

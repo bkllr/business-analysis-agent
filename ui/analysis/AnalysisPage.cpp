@@ -4,6 +4,8 @@
 #include "RankingTable.h"
 #include "../common/FlowLayout.h"
 #include <QJsonArray>
+#include <QHeaderView>
+#include <QTableWidgetItem>
 #include <QScrollBar>
 #include <QFrame>
 #include <QShowEvent>
@@ -53,6 +55,10 @@ AnalysisPage::AnalysisPage(IApiClient* apiClient, QWidget* parent)
             this, &AnalysisPage::onAnalyzeFinished);
     connect(m_apiClient, &IApiClient::indicatorsFinished,
             this, &AnalysisPage::onIndicatorsFinished);
+    connect(m_apiClient, &IApiClient::rootCauseFinished,
+            this, &AnalysisPage::onRootCauseFinished);
+    connect(m_apiClient, &IApiClient::topicAnalysisFinished,
+            this, &AnalysisPage::onTopicAnalysisFinished);
 }
 
 void AnalysisPage::setupUi()
@@ -165,12 +171,23 @@ void AnalysisPage::setupUi()
     m_trendBtn = makeTypeBtn("趋势", "trend");
     m_rankBtn  = makeTypeBtn("排名", "ranking");
     m_anomalyBtn = makeTypeBtn("异常", "anomaly");
+    m_rootCauseBtn = makeTypeBtn("根因", "root_cause");
 
     tbLayout->addWidget(m_yoyBtn);
     tbLayout->addWidget(m_momBtn);
     tbLayout->addWidget(m_trendBtn);
     tbLayout->addWidget(m_rankBtn);
     tbLayout->addWidget(m_anomalyBtn);
+    tbLayout->addWidget(m_rootCauseBtn);
+
+    // P1-2: 专题选择
+    auto* topicLabel = new QLabel("专题：", actionRow);
+    tbLayout->addWidget(topicLabel);
+    m_topicCombo = new QComboBox(actionRow);
+    m_topicCombo->setFixedWidth(140);
+    m_topicCombo->addItem("（无）", "");
+    m_topicCombo->setEnabled(false);
+    tbLayout->addWidget(m_topicCombo);
 
     tbLayout->addStretch();
 
@@ -231,6 +248,7 @@ void AnalysisPage::showEvent(QShowEvent* event)
     if (!m_dataLoaded) {
         m_dataLoaded = true;
         loadIndicators();
+        loadTopics();
     }
 }
 
@@ -272,6 +290,7 @@ void AnalysisPage::onAnalysisTypeChanged(const QString& type)
     setActive(m_trendBtn, type == "trend");
     setActive(m_rankBtn,  type == "ranking");
     setActive(m_anomalyBtn, type == "anomaly");
+    setActive(m_rootCauseBtn, type == "root_cause");
 
     // 切换类型时自动触发分析（如果已有指标）
     if (!m_indicatorCombo->currentData().toString().isEmpty()) {
@@ -315,6 +334,20 @@ void AnalysisPage::onAnalyzeClicked()
 
     clearResults();
     setLoading(true);
+
+    // P1-1: 根因分析
+    if (m_currentType == "root_cause") {
+        m_apiClient->analyzeRootCause(code, period, province);
+        return;
+    }
+
+    // P1-2: 专题分析
+    QString topicCode = m_topicCombo->currentData().toString();
+    if (!topicCode.isEmpty()) {
+        m_apiClient->analyzeTopic(topicCode, period, province);
+        return;
+    }
+
     m_apiClient->analyze(code, m_currentType, period, province, city);
 }
 
@@ -336,6 +369,8 @@ void AnalysisPage::onAnalyzeFinished(const ApiResponse& response)
 
     if (m_currentType == "trend") {
         showTrendResult(result);
+    } else if (m_currentType == "root_cause") {
+        showRootCauseResult(response.data);
     } else if (m_currentType == "ranking" || m_currentType == "anomaly") {
         showRankingResult(result);
     } else {
@@ -390,6 +425,9 @@ void AnalysisPage::clearResults()
     m_trendChart->setVisible(false);
     m_rankingTable->clear();
     m_rankingTable->setVisible(false);
+    if (m_rootCauseTable) {
+        m_rootCauseTable->setVisible(false);
+    }
 
     // 保留 m_emptyHint、m_trendChart、m_rankingTable，清理其他动态卡片
     QList<QLayoutItem*> toRemove;
@@ -397,7 +435,7 @@ void AnalysisPage::clearResults()
         auto* it = m_resultLayout->itemAt(i);
         if (!it) continue;
         QWidget* w = it->widget();
-        if (w && w != m_trendChart && w != m_rankingTable && w != m_emptyHint) {
+        if (w && w != m_trendChart && w != m_rankingTable && w != m_rootCauseTable && w != m_emptyHint) {
             toRemove << it;
         }
     }
@@ -413,4 +451,140 @@ void AnalysisPage::setLoading(bool loading)
     m_isLoading = loading;
     m_analyzeBtn->setEnabled(!loading);
     m_loadingLabel->setVisible(loading);
+}
+
+
+// ============================================================
+// P1-1: 根因关联分析
+// ============================================================
+void AnalysisPage::onRootCauseClicked()
+{
+    onAnalysisTypeChanged("root_cause");
+}
+
+void AnalysisPage::onRootCauseFinished(const ApiResponse& response)
+{
+    if (!isVisible()) return;
+    setLoading(false);
+    if (!response.isSuccess()) {
+        auto* errLabel = new QLabel("根因分析失败：" + response.message, m_resultContent);
+        errLabel->setObjectName("errorText");
+        m_resultLayout->insertWidget(0, errLabel);
+        return;
+    }
+    showRootCauseResult(response.data);
+}
+
+void AnalysisPage::showRootCauseResult(const QJsonObject& data)
+{
+    // 创建或复用表格
+    if (!m_rootCauseTable) {
+        m_rootCauseTable = new QTableWidget(m_resultContent);
+        m_rootCauseTable->setObjectName("dataTable");
+        m_rootCauseTable->horizontalHeader()->setStretchLastSection(true);
+        m_resultLayout->insertWidget(0, m_rootCauseTable);
+    }
+    m_rootCauseTable->setVisible(true);
+
+    // 异常检测结果
+    bool anomaly = data["anomaly_detected"].toBool();
+    auto* titleLbl = new QLabel(anomaly
+        ? QStringLiteral("⚠️ 检测到异常 - %1").arg(data["summary"].toString())
+        : QStringLiteral("✅ 未检测到明显异常"),
+        m_resultContent);
+    titleLbl->setObjectName("sectionTitle");
+    m_resultLayout->insertWidget(0, titleLbl);
+
+    // 根因列表
+    QJsonArray causes = data["root_causes"].toArray();
+    if (causes.isEmpty()) {
+        auto* hint = new QLabel("未发现关联根因", m_resultContent);
+        hint->setObjectName("emptyHint");
+        hint->setAlignment(Qt::AlignCenter);
+        m_resultLayout->insertWidget(0, hint);
+        return;
+    }
+
+    m_rootCauseTable->setColumnCount(4);
+    m_rootCauseTable->setRowCount(causes.size());
+    m_rootCauseTable->setHorizontalHeaderLabels({"指标名称", "关联得分", "变动方向", "说明"});
+
+    for (int i = 0; i < causes.size(); ++i) {
+        QJsonObject item = causes[i].toObject();
+        m_rootCauseTable->setItem(i, 0, new QTableWidgetItem(item["indicator_name"].toString()));
+        auto* scoreItem = new QTableWidgetItem(QString::number(item["score"].toDouble(), 'f', 2));
+        scoreItem->setTextAlignment(Qt::AlignCenter);
+        m_rootCauseTable->setItem(i, 1, scoreItem);
+        m_rootCauseTable->setItem(i, 2, new QTableWidgetItem(item["direction"].toString()));
+        m_rootCauseTable->setItem(i, 3, new QTableWidgetItem(item["description"].toString()));
+    }
+
+    m_rootCauseTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    m_rootCauseTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    m_rootCauseTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    m_rootCauseTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+}
+
+// ============================================================
+// P1-2: 专题分析
+// ============================================================
+void AnalysisPage::onTopicSelected()
+{
+    // 选中专题后自动触发分析
+    if (m_topicCombo->currentData().toString().isEmpty()) return;
+    onAnalyzeClicked();
+}
+
+void AnalysisPage::onTopicAnalysisFinished(const ApiResponse& response)
+{
+    if (!isVisible()) return;
+    setLoading(false);
+    if (!response.isSuccess()) return;
+
+    QJsonObject data = response.data;
+
+    // 判断是加载列表还是分析结果
+    if (data.contains("items")) {
+        // getTopics 响应：填充专题下拉框
+        m_topicCombo->clear();
+        m_topicCombo->addItem("（无）", "");
+        QJsonArray items = data["items"].toArray();
+        for (const auto& v : items) {
+            QJsonObject obj = v.toObject();
+            m_topicCombo->addItem(obj["name"].toString(), obj["code"].toString());
+        }
+        m_topicCombo->setEnabled(items.size() > 0);
+        return;
+    }
+
+    // analyzeTopic 响应：渲染专题分析结果
+    QString title = data["title"].toString();
+    QJsonArray sections = data["sections"].toArray();
+
+    auto* titleLbl = new QLabel(QString::fromUtf8("\U0001F4CA %1").arg(title), m_resultContent);
+    titleLbl->setObjectName("sectionTitle");
+    m_resultLayout->insertWidget(0, titleLbl);
+
+    for (const auto& s : sections) {
+        QJsonObject sec = s.toObject();
+        AnalysisResult result = AnalysisResult::fromJson(sec);
+
+        auto* secTitle = new QLabel(result.title, m_resultContent);
+        secTitle->setObjectName("subTitle");
+        m_resultLayout->insertWidget(1, secTitle);
+
+        if (result.type == Constants::AnalysisType::Ranking || result.type == Constants::AnalysisType::Anomaly) {
+            showRankingResult(result);
+        } else if (result.type == Constants::AnalysisType::Trend) {
+            showTrendResult(result);
+        } else {
+            showYoYResult(result);
+        }
+    }
+}
+
+// P1-2: 加载专题列表（在 loadIndicators 之后调用）
+void AnalysisPage::loadTopics()
+{
+    m_apiClient->getTopics();
 }

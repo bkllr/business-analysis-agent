@@ -82,7 +82,7 @@ void IndicatorPage::setupUi()
     splitter->addWidget(treeWrapper);
 
     // 右侧详情
-    m_detail = new IndicatorDetail(splitter);
+    m_detail = new IndicatorDetail(m_apiClient, splitter);
     splitter->addWidget(m_detail);
     splitter->setStretchFactor(0, 0);
     splitter->setStretchFactor(1, 1);
@@ -160,6 +160,9 @@ void IndicatorPage::onIndicatorSelected(const IndicatorDef& indicator)
 {
     m_detail->setIndicator(indicator);
     m_detail->setEditable(m_currentUser.canManageIndicators());
+    // P1-4: 加载血缘和版本
+    m_detail->loadLineage(indicator.code);
+    m_detail->loadVersions(indicator.code);
 }
 
 void IndicatorPage::onSaveRequested(const IndicatorDef& indicator)

@@ -29,6 +29,14 @@ public:
                  const QString& provinceCode = QString(),
                  const QString& cityCode = QString()) override;
 
+    // P1-1
+    void analyzeRootCause(const QString& indicatorCode, const QString& period,
+                          const QString& provinceCode = QString(), int topN = 5) override;
+    // P1-2
+    void getTopics() override;
+    void analyzeTopic(const QString& topicCode, const QString& period,
+                      const QString& provinceCode = QString()) override;
+
     // 指标管理
     void getIndicators(const QString& categoryCode = QString(),
                        const QString& search = QString()) override;
@@ -36,6 +44,15 @@ public:
     void getIndicatorCatalog(const QString& search = QString()) override;
     void createIndicator(const QJsonObject& indicatorData) override;
     void updateIndicator(const QString& code, const QJsonObject& indicatorData) override;
+
+    // P1-4
+    void getIndicatorLineage(const QString& code) override;
+    void addLineageRelation(const QString& code, const QString& upstreamCode,
+                             const QString& relationType = "derived",
+                             const QString& description = "") override;
+    void deleteLineageRelation(const QString& code, int relationId) override;
+    void getIndicatorVersions(const QString& code) override;
+    void createIndicatorVersion(const QString& code, const QString& changeReason) override;
 
     // 数据接入
     void getIngestionSources() override;
@@ -47,11 +64,21 @@ public:
     void getIngestionLogs(int sourceId = 0, int limit = 20) override;
     void getIngestionStats() override;
 
+    // P1-5
+    void uploadCsv(int sourceId, const QString& filePath) override;
+
     // 报告
     void generateReport(const QString& month, const QString& reportType) override;
     void getReportTasks(int limit = 10) override;
     void downloadReport(int taskId, const QString& savePath) override;
     void getAvailableMonths() override;
+
+    // P1-3
+    void getReportTemplates() override;
+    void createReportTemplate(const QJsonObject& data) override;
+    void updateReportTemplate(int id, const QJsonObject& data) override;
+    void deleteReportTemplate(int id) override;
+    void generateFromTemplate(int templateId, const QString& month) override;
 
     // 系统管理
     void getUsers(const QString& role = QString(),

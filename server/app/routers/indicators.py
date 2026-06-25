@@ -7,10 +7,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import User, UserRole, IndicatorDef, IndicatorCategory
+from ..models import User, UserRole, IndicatorDef, IndicatorCategory, IndicatorLineage, IndicatorVersion
 from ..schemas import (
     ApiResponse, IndicatorDefSchema, IndicatorCategorySchema,
-    IndicatorCreateRequest, IndicatorUpdateRequest
+    IndicatorCreateRequest, IndicatorUpdateRequest,
+    LineageRelation, LineageGraph, IndicatorVersionItem
 )
 from ..auth import get_current_user
 
@@ -256,3 +257,178 @@ def update_indicator(
     db.commit()
     db.refresh(indicator)
     return ApiResponse.ok(data=IndicatorDefSchema.from_orm(indicator))
+
+
+# ============================================================
+# P1-4: 指标血缘管理
+# ============================================================
+@router.get("/{code}/lineage")
+def get_indicator_lineage(
+    code: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """获取指标血缘关系图"""
+    ind = db.query(IndicatorDef).filter(IndicatorDef.code == code).first()
+    if not ind:
+        raise HTTPException(status_code=404, detail="指标不存在")
+
+    upstream = db.query(IndicatorLineage).filter(
+        IndicatorLineage.downstream_code == code
+    ).all()
+    downstream = db.query(IndicatorLineage).filter(
+        IndicatorLineage.upstream_code == code
+    ).all()
+
+    return ApiResponse.ok(LineageGraph(
+        indicator_code=code,
+        indicator_name=ind.name,
+        upstream=[LineageRelation(
+            id=r.id, upstream_code=r.upstream_code,
+            downstream_code=r.downstream_code,
+            relation_type=r.relation_type or "derived",
+            description=r.description or "",
+        ) for r in upstream],
+        downstream=[LineageRelation(
+            id=r.id, upstream_code=r.upstream_code,
+            downstream_code=r.downstream_code,
+            relation_type=r.relation_type or "derived",
+            description=r.description or "",
+        ) for r in downstream],
+    ))
+
+
+@router.post("/{code}/lineage")
+def add_lineage_relation(
+    code: str,
+    upstream_code: str = Query(..., description="上游指标编码"),
+    relation_type: str = Query("derived"),
+    description: str = Query(""),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    _: User = Depends(require_indicator_admin),
+):
+    """添加指标血缘关系"""
+    ind = db.query(IndicatorDef).filter(IndicatorDef.code == code).first()
+    upstream = db.query(IndicatorDef).filter(IndicatorDef.code == upstream_code).first()
+    if not ind or not upstream:
+        raise HTTPException(status_code=404, detail="指标不存在")
+
+    existing = db.query(IndicatorLineage).filter(
+        IndicatorLineage.upstream_code == upstream_code,
+        IndicatorLineage.downstream_code == code,
+    ).first()
+    if existing:
+        raise HTTPException(status_code=409, detail="该血缘关系已存在")
+
+    rel = IndicatorLineage(
+        upstream_code=upstream_code,
+        downstream_code=code,
+        relation_type=relation_type,
+        description=description,
+    )
+    db.add(rel)
+    db.commit()
+    db.refresh(rel)
+    return ApiResponse.ok(LineageRelation(
+        id=rel.id, upstream_code=rel.upstream_code,
+        downstream_code=rel.downstream_code,
+        relation_type=rel.relation_type,
+        description=rel.description or "",
+    ), message="血缘关系添加成功")
+
+
+@router.delete("/{code}/lineage/{relation_id}")
+def delete_lineage_relation(
+    code: str,
+    relation_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    _: User = Depends(require_indicator_admin),
+):
+    """删除指标血缘关系"""
+    rel = db.query(IndicatorLineage).filter(IndicatorLineage.id == relation_id).first()
+    if not rel:
+        raise HTTPException(status_code=404, detail="血缘关系不存在")
+    db.delete(rel)
+    db.commit()
+    return ApiResponse.ok(None, message="血缘关系已删除")
+
+
+# ============================================================
+# P1-4: 指标版本追溯
+# ============================================================
+@router.get("/{code}/versions")
+def get_indicator_versions(
+    code: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """获取指标版本历史"""
+    ind = db.query(IndicatorDef).filter(IndicatorDef.code == code).first()
+    if not ind:
+        raise HTTPException(status_code=404, detail="指标不存在")
+
+    versions = db.query(IndicatorVersion).filter(
+        IndicatorVersion.indicator_code == code
+    ).order_by(IndicatorVersion.version.desc()).all()
+
+    if not versions:
+        # 当前作为初始版本返回
+        return ApiResponse.ok([IndicatorVersionItem(
+            id=0, indicator_code=code, version=1,
+            name=ind.name, unit=ind.unit or "", formula=ind.calc_expression or "",
+            change_reason="初始版本", snapshot=None, created_at=ind.created_at,
+        )])
+
+    return ApiResponse.ok([IndicatorVersionItem(
+        id=v.id, indicator_code=v.indicator_code, version=v.version,
+        name=v.name, unit=v.unit or "", formula=v.calc_expression or "",
+        changed_by=v.changed_by, change_reason=v.change_reason or "",
+        snapshot=v.snapshot, created_at=v.created_at,
+    ) for v in versions])
+
+
+@router.post("/{code}/versions")
+def create_indicator_version(
+    code: str,
+    change_reason: str = Query(..., description="变更原因"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    _: User = Depends(require_indicator_admin),
+):
+    """为指标创建新版本快照"""
+    ind = db.query(IndicatorDef).filter(IndicatorDef.code == code).first()
+    if not ind:
+        raise HTTPException(status_code=404, detail="指标不存在")
+
+    # 获取当前最大版本号
+    max_v = db.query(IndicatorVersion).filter(
+        IndicatorVersion.indicator_code == code
+    ).order_by(IndicatorVersion.version.desc()).first()
+    next_v = (max_v.version + 1) if max_v else 1
+
+    ver = IndicatorVersion(
+        indicator_code=code,
+        version=next_v,
+        name=ind.name,
+        unit=ind.unit or "",
+        formula=ind.calc_expression or "",
+        changed_by=current_user.id,
+        change_reason=change_reason,
+        snapshot={
+            "name": ind.name, "unit": ind.unit,
+            "formula": ind.calc_expression, "category_code": ind.category_code,
+            "is_active": ind.is_active,
+        },
+    )
+    db.add(ver)
+    db.commit()
+    db.refresh(ver)
+    return ApiResponse.ok(IndicatorVersionItem(
+        id=ver.id, indicator_code=ver.indicator_code,
+        version=ver.version, name=ver.name,
+        unit=ver.unit or "", formula=ver.calc_expression or "",
+        changed_by=ver.changed_by, change_reason=ver.change_reason or "",
+        snapshot=ver.snapshot, created_at=ver.created_at,
+    ), message=f"版本 v{next_v} 创建成功")

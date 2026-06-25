@@ -11,6 +11,7 @@
 #include <QTimer>
 #include <QShowEvent>
 #include <QGroupBox>
+#include <QFileDialog>
 
 // ============================================================
 // QualityCheckWidget 实现
@@ -107,6 +108,10 @@ IngestionPage::IngestionPage(IApiClient* apiClient, QWidget* parent)
             this, &IngestionPage::onTestSourceFinished);
     connect(m_apiClient, &IApiClient::syncIngestionSourceFinished,
             this, &IngestionPage::onSyncSourceFinished);
+    
+    // P1-5: CSV 上传
+    connect(m_apiClient, &IApiClient::uploadCsvFinished,
+            this, &IngestionPage::onUploadCsvFinished);
 }
 
 void IngestionPage::setupUi()
@@ -216,6 +221,15 @@ void IngestionPage::setupUi()
     btnLayout->addWidget(m_deleteBtn);
     btnLayout->addWidget(m_testBtn);
     btnLayout->addWidget(m_syncBtn);
+
+    // P1-5: 上传CSV
+    m_uploadCsvBtn = new QPushButton("上传CSV", btnRow);
+    m_uploadCsvBtn->setObjectName("btnSecondary");
+    m_uploadCsvBtn->setFixedHeight(30);
+    m_uploadCsvBtn->setEnabled(false);
+    connect(m_uploadCsvBtn, &QPushButton::clicked, this, &IngestionPage::onUploadCsvClicked);
+    btnLayout->addWidget(m_uploadCsvBtn);
+
     btnLayout->addStretch();
     topLayout->addWidget(btnRow);
 
@@ -363,6 +377,7 @@ void IngestionPage::onSourceSelectionChanged()
     m_deleteBtn->setEnabled(hasSelection);
     m_testBtn->setEnabled(hasSelection);
     m_syncBtn->setEnabled(hasSelection);
+    m_uploadCsvBtn->setEnabled(hasSelection);
 
     if (hasSelection) {
         loadLogs(selectedSourceId());
@@ -540,4 +555,42 @@ IngestionSource IngestionPage::selectedSource() const
     const int row = items.first()->row();
     if (row < m_sources.size()) return m_sources.at(row);
     return {};
+}
+
+
+// ============================================================
+// P1-5: CSV 上传
+// ============================================================
+void IngestionPage::onUploadCsvClicked()
+{
+    int sourceId = selectedSourceId();
+    if (sourceId == 0) {
+        QMessageBox::warning(this, "提示", "请先选择数据源");
+        return;
+    }
+
+    QString filePath = QFileDialog::getOpenFileName(
+        this, "选择CSV文件", "", "CSV文件 (*.csv);;所有文件 (*.*)");
+    if (filePath.isEmpty()) return;
+
+    m_statusLabel->setText("正在上传CSV...");
+    m_uploadCsvBtn->setEnabled(false);
+    m_apiClient->uploadCsv(sourceId, filePath);
+}
+
+void IngestionPage::onUploadCsvFinished(const ApiResponse& response)
+{
+    m_uploadCsvBtn->setEnabled(selectedSourceId() > 0);
+    if (response.isSuccess()) {
+        QJsonObject data = response.data;
+        int inserted = data["inserted"].toInt();
+        m_statusLabel->setText(QString("CSV上传成功！导入 %1 条记录").arg(inserted));
+        QMessageBox::information(this, "上传成功",
+            QString("CSV文件上传并导入成功\n共导入 %1 条记录").arg(inserted));
+        loadStats();
+        loadLogs(selectedSourceId());
+    } else {
+        m_statusLabel->setText("上传失败：" + response.message);
+        QMessageBox::warning(this, "上传失败", response.message);
+    }
 }

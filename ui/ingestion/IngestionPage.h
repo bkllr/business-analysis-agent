@@ -55,6 +55,10 @@ private slots:
     void onTestSourceFinished(const ApiResponse& response);
     void onSyncSourceFinished(const ApiResponse& response);
 
+    // P1-5: CSV 上传
+    void onUploadCsvClicked();
+    void onUploadCsvFinished(const ApiResponse& response);
+
 private:
     void setupUi();
     void loadSources();
@@ -82,6 +86,9 @@ private:
     QPushButton*        m_deleteBtn     = nullptr;
     QPushButton*        m_testBtn       = nullptr;
     QPushButton*        m_syncBtn       = nullptr;
+
+    // P1-5: CSV 上传
+    QPushButton*        m_uploadCsvBtn  = nullptr;
     QLabel*             m_statusLabel   = nullptr;
 
     QList<IngestionSource> m_sources;
