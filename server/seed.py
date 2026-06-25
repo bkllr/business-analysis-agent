@@ -46,6 +46,7 @@ from app.models.orm_models import (
     User, UserRole, IndicatorCategory, IndicatorDef,
     IndicatorWideTable, IngestionSource, IngestionTaskLog,
     ReportTask, AuditLog, DBType, SourceStatus, TaskStatus, ReportType,
+    AnalysisTopic, ReportTemplate, IndicatorLineage, IndicatorVersion,
 )
 from app.auth.jwt_utils import get_password_hash
 
@@ -203,6 +204,10 @@ def seed():
         # 清空旧数据（按依赖顺序）
         print("[2/6] 清空旧数据...")
         session.query(AuditLog).delete()
+        session.query(IndicatorLineage).delete()
+        session.query(IndicatorVersion).delete()
+        session.query(ReportTemplate).delete()
+        session.query(AnalysisTopic).delete()
         session.query(ReportTask).delete()
         session.query(IngestionTaskLog).delete()
         session.query(IngestionSource).delete()
@@ -343,6 +348,85 @@ def seed():
             ))
         session.commit()
         print(f"  创建了 {len(actions)} 条审计日志")
+
+        # P1-2: 专题分析主题
+        print("[附加] 创建专题分析主题...")
+        topics = [
+            AnalysisTopic(code="revenue_anomaly", name="营收异常分析",
+                          description="检测各省市营收同比/环比异常波动，定位异常根因",
+                          sections=[
+                              {"type":"yoy","title":"营业收入同比分析","indicator_code":"revenue"},
+                              {"type":"ranking","title":"营收异常省份排名","indicator_code":"revenue"},
+                          ], is_active=True),
+            AnalysisTopic(code="user_churn", name="用户流失专题",
+                          description="分析移动用户与宽带用户流失趋势及地域分布",
+                          sections=[
+                              {"type":"trend","title":"流失用户数近6月趋势","indicator_code":"churn_count"},
+                              {"type":"ranking","title":"流失率省份排名","indicator_code":"churn_count"},
+                          ], is_active=True),
+            AnalysisTopic(code="5g_penetration", name="5G渗透专题",
+                          description="5G用户发展、渗透率与基站覆盖综合分析",
+                          sections=[
+                              {"type":"trend","title":"5G用户发展趋势","indicator_code":"5g_user_count"},
+                              {"type":"ranking","title":"5G渗透率省份排名","indicator_code":"5g_penetration"},
+                              {"type":"ranking","title":"5G基站数省份排名","indicator_code":"5g_base_station"},
+                          ], is_active=True),
+        ]
+        session.add_all(topics)
+        session.commit()
+        print(f"  创建了 {len(topics)} 个专题")
+
+        # P1-3: 报告模板
+        print("[附加] 创建报告模板...")
+        templates = [
+            ReportTemplate(name="月度经营分析报告", report_type=ReportType.word,
+                           description="包含营收、用户、网络质量月度分析及图表",
+                           config={"sections":["revenue","user","network"],"include_charts":True},
+                           schedule_enabled=True, schedule_cron="0 0 5 * *",
+                           created_by=1),
+            ReportTemplate(name="季度营收简报", report_type=ReportType.pdf,
+                           description="季度营收概要及同比/环比汇总",
+                           config={"sections":["revenue","cost"],"include_charts":False},
+                           schedule_enabled=False, schedule_cron="",
+                           created_by=1),
+        ]
+        session.add_all(templates)
+        session.commit()
+        print(f"  创建了 {len(templates)} 个报告模板")
+
+        # P1-4: 指标血缘
+        print("[附加] 创建指标血缘...")
+        lineages = [
+            IndicatorLineage(upstream_code="cloud_revenue", downstream_code="revenue",
+                             relation_type="derived", description="云业务收入汇入营业收入"),
+            IndicatorLineage(upstream_code="broadband_revenue", downstream_code="revenue",
+                             relation_type="derived", description="宽带收入汇入营业收入"),
+            IndicatorLineage(upstream_code="5g_user_count", downstream_code="5g_penetration",
+                             relation_type="input", description="5G用户数是渗透率计算基础"),
+        ]
+        session.add_all(lineages)
+        session.commit()
+        print(f"  创建了 {len(lineages)} 条血缘关系")
+
+        # P1-4: 指标版本
+        print("[附加] 创建指标版本...")
+        versions = [
+            IndicatorVersion(indicator_code="revenue", version=1, name="营业收入", unit="万元",
+                             formula="SUM(收入科目)", changed_by=1,
+                             change_reason="初始版本",
+                             snapshot={"code":"revenue","name":"营业收入","unit":"万元"}),
+            IndicatorVersion(indicator_code="revenue", version=2, name="营业收入", unit="万元",
+                             formula="SUM(收入科目)+SUM(政企收入)", changed_by=1,
+                             change_reason="更新计算口径：计入政企业务收入",
+                             snapshot={"code":"revenue","name":"营业收入","unit":"万元"}),
+            IndicatorVersion(indicator_code="5g_user_count", version=1, name="5G用户数", unit="万户",
+                             formula="COUNT(DISTINCT user_id) WHERE network='5G'", changed_by=4,
+                             change_reason="初始版本",
+                             snapshot={"code":"5g_user_count","name":"5G用户数","unit":"万户"}),
+        ]
+        session.add_all(versions)
+        session.commit()
+        print(f"  创建了 {len(versions)} 条版本记录")
 
     finally:
         session.close()

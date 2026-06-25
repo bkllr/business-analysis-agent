@@ -295,6 +295,100 @@ UNLOCK TABLES;
 --
 -- Dumping routines for database 'business_analysis'
 --
+
+--
+-- Table structure for table `analysis_topics`
+--
+DROP TABLE IF EXISTS `analysis_topics`;
+CREATE TABLE `analysis_topics` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `code` varchar(64) NOT NULL,
+  `name` varchar(128) NOT NULL,
+  `description` text,
+  `sections` json DEFAULT NULL,
+  `is_active` tinyint(1) DEFAULT '1',
+  `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `code` (`code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO `analysis_topics` VALUES
+(1,'revenue_anomaly','营收异常分析','检测各省市营收同比/环比异常波动，定位异常根因','[{"type":"yoy","title":"营业收入同比分析","indicator_code":"revenue"},{"type":"ranking","title":"营收异常省份排名","indicator_code":"revenue"}]',1,'2026-06-24 02:00:00'),
+(2,'user_churn','用户流失专题','分析移动用户与宽带用户流失趋势及地域分布','[{"type":"trend","title":"流失用户数近6月趋势","indicator_code":"churn_count"},{"type":"ranking","title":"流失率省份排名","indicator_code":"churn_count"}]',1,'2026-06-24 02:00:00'),
+(3,'5g_penetration','5G渗透专题','5G用户发展、渗透率与基站覆盖综合分析','[{"type":"trend","title":"5G用户发展趋势","indicator_code":"5g_user_count"},{"type":"ranking","title":"5G渗透率省份排名","indicator_code":"5g_penetration"},{"type":"ranking","title":"5G基站数省份排名","indicator_code":"5g_base_station"}]',1,'2026-06-24 02:00:00');
+
+--
+-- Table structure for table `report_templates`
+--
+DROP TABLE IF EXISTS `report_templates`;
+CREATE TABLE `report_templates` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `name` varchar(128) NOT NULL,
+  `description` text,
+  `report_type` enum('word','pdf') NOT NULL DEFAULT 'word',
+  `config` json DEFAULT NULL,
+  `schedule_enabled` tinyint(1) DEFAULT '0',
+  `schedule_cron` varchar(64) DEFAULT '',
+  `is_active` tinyint(1) DEFAULT '1',
+  `created_by` int DEFAULT NULL,
+  `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `created_by` (`created_by`),
+  CONSTRAINT `report_templates_ibfk_1` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO `report_templates` VALUES
+(1,'月度经营分析报告','包含营收、用户、网络质量月度分析及图表','word','{"sections":["revenue","user","network"],"include_charts":true}',1,'0 0 5 * *',1,1,'2026-06-24 02:00:00','2026-06-24 02:00:00'),
+(2,'季度营收简报','季度营收概要及同比/环比汇总','pdf','{"sections":["revenue","cost"],"include_charts":false}',0,'',1,1,'2026-06-24 02:00:00','2026-06-24 02:00:00');
+
+--
+-- Table structure for table `indicator_lineage`
+--
+DROP TABLE IF EXISTS `indicator_lineage`;
+CREATE TABLE `indicator_lineage` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `upstream_code` varchar(64) NOT NULL,
+  `downstream_code` varchar(64) NOT NULL,
+  `relation_type` varchar(32) DEFAULT 'derived',
+  `description` varchar(256) DEFAULT '',
+  `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `ix_indicator_lineage_upstream_code` (`upstream_code`),
+  KEY `ix_indicator_lineage_downstream_code` (`downstream_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO `indicator_lineage` VALUES
+(1,'cloud_revenue','revenue','derived','云业务收入汇入营业收入','2026-06-24 02:00:00'),
+(2,'broadband_revenue','revenue','derived','宽带收入汇入营业收入','2026-06-24 02:00:00'),
+(3,'5g_user_count','5g_penetration','input','5G用户数是渗透率计算基础','2026-06-24 02:00:00');
+
+--
+-- Table structure for table `indicator_versions`
+--
+DROP TABLE IF EXISTS `indicator_versions`;
+CREATE TABLE `indicator_versions` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `indicator_code` varchar(64) NOT NULL,
+  `version` int NOT NULL,
+  `name` varchar(128) DEFAULT NULL,
+  `unit` varchar(32) DEFAULT '',
+  `formula` text,
+  `changed_by` int DEFAULT NULL,
+  `change_reason` varchar(256) DEFAULT '',
+  `snapshot` json DEFAULT NULL,
+  `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `ix_indicator_versions_indicator_code` (`indicator_code`),
+  KEY `changed_by` (`changed_by`),
+  CONSTRAINT `indicator_versions_ibfk_1` FOREIGN KEY (`changed_by`) REFERENCES `users` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO `indicator_versions` VALUES
+(1,'revenue',1,'营业收入','万元','SUM(收入科目)',1,'初始版本','{"code":"revenue","name":"营业收入","unit":"万元"}','2026-06-24 02:00:00'),
+(2,'revenue',2,'营业收入','万元','SUM(收入科目)+SUM(政企收入)',1,'更新计算口径：计入政企业务收入','{"code":"revenue","name":"营业收入","unit":"万元"}','2026-06-24 02:00:00'),
+(3,'5g_user_count',1,'5G用户数','万户','COUNT(DISTINCT user_id) WHERE network=\"5G\"',4,'初始版本','{"code":"5g_user_count","name":"5G用户数","unit":"万户"}','2026-06-24 02:00:00');
+
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
