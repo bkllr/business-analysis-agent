@@ -133,6 +133,7 @@ class IngestionSource(Base):
     password       = Column(String(256), default="")   # 生产环境应加密
     rest_url       = Column(String(512), default="")
     rest_headers   = Column(JSON, default=dict)
+    sync_config    = Column(JSON, default=dict)         # {"source_table":"表名","column_mapping":{...}}
     status         = Column(SAEnum(SourceStatus), default=SourceStatus.inactive)
     last_sync_time = Column(DateTime, nullable=True)
     created_at     = Column(DateTime, default=datetime.utcnow)

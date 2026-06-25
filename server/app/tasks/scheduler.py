@@ -23,31 +23,86 @@ scheduler = AsyncIOScheduler(timezone="Asia/Shanghai")
 def daily_ingestion_job():
     """
     每日凌晨 2:00 执行数据接入任务。
-    一期框架：创建 DB Session，记录日志，实际数据同步逻辑后续补充。
+
+    遍历所有活跃数据源：
+    - 已配置 sync_config  → 执行真实同步（连接源端 → 校验 → 入库）
+    - 未配置 sync_config  → 跳过并记录警告日志
+    - 同步失败             → 标记源状态为 error，记录异常日志
     """
     from ..database import SessionLocal
     from ..models.orm_models import IngestionSource, SourceStatus
+    from ..services.data_sync import run_sync_for_source
 
     db = SessionLocal()
     try:
         logger.info("[Scheduler] 每日数据接入任务开始执行")
 
-        # TODO: 遍历活跃的 IngestionSource，执行数据同步
         active_sources = (
             db.query(IngestionSource)
             .filter(IngestionSource.status == SourceStatus.active)
             .all()
         )
+
+        if not active_sources:
+            logger.info("[Scheduler] 无活跃数据源，跳过同步")
+            return
+
         logger.info(
-            f"[Scheduler] 发现 {len(active_sources)} 个活跃数据源，"
-            "等待后续同步逻辑实现"
+            f"[Scheduler] 发现 {len(active_sources)} 个活跃数据源，开始逐个同步"
+        )
+
+        success_count = 0
+        fail_count = 0
+        skip_count = 0
+
+        for source in active_sources:
+            # 未配置 sync_config 的数据源跳过（兼容旧数据）
+            if not source.sync_config or not source.sync_config.get("source_table"):
+                logger.warning(
+                    f"[Scheduler] 数据源 #{source.id} ({source.name}) "
+                    "未配置 sync_config，跳过。请在数据接入页面配置源表名和列映射。"
+                )
+                skip_count += 1
+                continue
+
+            try:
+                task_log = run_sync_for_source(source, db)
+                status_val = (
+                    task_log.status.value
+                    if hasattr(task_log.status, "value")
+                    else task_log.status
+                )
+
+                if status_val == "success":
+                    success_count += 1
+                    logger.info(
+                        f"[Scheduler] 数据源 #{source.id} ({source.name}) "
+                        f"同步成功，入库 {task_log.record_count} 条"
+                    )
+                else:
+                    fail_count += 1
+                    logger.error(
+                        f"[Scheduler] 数据源 #{source.id} ({source.name}) "
+                        f"同步失败: {task_log.error_msg}"
+                    )
+
+            except Exception as exc:
+                fail_count += 1
+                logger.exception(
+                    f"[Scheduler] 数据源 #{source.id} ({source.name}) "
+                    f"同步异常: {exc}"
+                )
+
+        logger.info(
+            f"[Scheduler] 每日数据接入任务执行完毕。"
+            f"成功: {success_count}, 失败: {fail_count}, 跳过: {skip_count}"
         )
 
     except Exception as exc:
         logger.exception(f"[Scheduler] 每日数据接入任务执行异常：{exc}")
     finally:
         db.close()
-        logger.info("[Scheduler] 每日数据接入任务执行完毕")
+        logger.info("[Scheduler] 每日数据接入任务结束")
 
 
 # ============================================================

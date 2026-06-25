@@ -18,8 +18,8 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import (
-    IngestionSource, IngestionTaskLog, UserRole, DBType,
-    SourceStatus, TaskStatus,
+    IngestionSource, IngestionTaskLog, IndicatorWideTable,
+    UserRole, DBType, SourceStatus, TaskStatus,
 )
 from ..schemas import (
     ApiResponse, IngestionSourceSchema, IngestionSourceCreateRequest,
@@ -27,6 +27,8 @@ from ..schemas import (
 )
 from ..auth import get_current_user
 from ..models.orm_models import User
+from ..services.quality_validator import run_quality_checks
+from ..services.data_sync import run_sync_for_source
 
 
 router = APIRouter(prefix="/api/ingestion", tags=["数据接入"])
@@ -183,7 +185,7 @@ def _test_rest_connection(source: IngestionSource):
 
 
 # ============================================================
-# 手动触发同步（模拟同步 + 数据质量校验）
+# 手动触发同步（支持真实同步 + 质量校验演示）
 # ============================================================
 @router.post("/sources/{source_id}/sync")
 def trigger_sync(
@@ -193,11 +195,11 @@ def trigger_sync(
 ):
     """
     手动触发同步（platform_admin）
-    一期实现：模拟同步过程，执行数据质量校验，记录任务日志
-    """
-    import random
-    from datetime import timedelta
 
+    根据数据源配置自动选择同步策略：
+    - 配置了 sync_config  → 执行真实数据同步（连接源端 → 校验 → 入库）
+    - 未配置 sync_config  → 执行质量校验演示（使用宽表现有数据模拟）
+    """
     source = db.query(IngestionSource).filter(IngestionSource.id == source_id).first()
     if not source:
         raise HTTPException(status_code=404, detail="数据源不存在")
@@ -213,6 +215,27 @@ def trigger_sync(
         except Exception:
             return ApiResponse.error("数据源连接异常，请先测试连接")
 
+    # ================================================================
+    # 策略一：已配置 sync_config → 执行真实同步
+    # ================================================================
+    if source.sync_config and source.sync_config.get("source_table"):
+        try:
+            task_log = run_sync_for_source(source, db)
+            return ApiResponse.ok({
+                "task_id": task_log.id,
+                "status": task_log.status.value if hasattr(task_log.status, "value") else task_log.status,
+                "record_count": task_log.record_count,
+                "message": task_log.error_msg,
+            })
+        except Exception as e:
+            return ApiResponse.error(f"同步失败: {str(e)}")
+
+    # ================================================================
+    # 策略二：未配置 sync_config → 质量校验演示（兼容旧版）
+    # ================================================================
+    import random
+    from datetime import timedelta
+
     # 创建任务记录
     task_log = IngestionTaskLog(
         source_id=source_id,
@@ -223,43 +246,50 @@ def trigger_sync(
     db.commit()
     db.refresh(task_log)
 
-    # 模拟同步过程（一期）
     try:
-        # 模拟同步耗时
-        sync_duration = random.randint(5, 30)  # 5~30秒
-        record_count = random.randint(5000, 50000)
+        sync_duration = random.randint(5, 30)
 
-        # 模拟数据质量校验（DI-03）
-        null_rate = random.uniform(0, 0.03)  # 空值率 0~3%（演示友好）
-        duplicate_count = random.randint(0, 50)
-        invalid_count = random.randint(0, 20)
+        # 从宽表取实际数据进行质量校验演示
+        sample_rows = (
+            db.query(IndicatorWideTable)
+            .order_by(IndicatorWideTable.id.desc())
+            .limit(1000)
+            .all()
+        )
+        rows_for_check = [
+            {
+                "indicator_code": r.indicator_code,
+                "stat_period": r.stat_period,
+                "province_code": r.province_code,
+                "city_code": r.city_code or "",
+                "value": r.value,
+            }
+            for r in sample_rows
+        ]
 
-        # 校验结果
-        quality_passed = null_rate < 0.05  # 空值率低于5%视为通过
+        # 注入少量模拟异常数据以演示校验能力
+        if rows_for_check:
+            anomaly_count = max(1, len(rows_for_check) // 20)
+            for i in range(anomaly_count):
+                if i < len(rows_for_check):
+                    if i % 3 == 0:
+                        rows_for_check[i]["value"] = None    # 空值
+                    elif i % 3 == 1:
+                        rows_for_check[i]["stat_period"] = "invalid"  # 格式异常
 
-        if quality_passed:
+        quality_result = run_quality_checks(rows_for_check)
+
+        if quality_result.passed:
             task_log.status = TaskStatus.success
-            task_log.record_count = record_count
-            task_log.error_msg = (
-                f"同步成功。数据质量校验通过："
-                f"空值率 {null_rate:.1%}，"
-                f"重复数据 {duplicate_count} 条，"
-                f"异常值 {invalid_count} 条"
-            )
+            task_log.record_count = quality_result.valid_rows
         else:
             task_log.status = TaskStatus.failed
             task_log.record_count = 0
-            task_log.error_msg = (
-                f"数据质量校验失败：空值率 {null_rate:.1%} 超过阈值 5%，"
-                f"数据已阻断入库。"
-                f"重复数据 {duplicate_count} 条，异常值 {invalid_count} 条"
-            )
 
+        task_log.error_msg = "; ".join(quality_result.details)
         task_log.end_time = datetime.utcnow() + timedelta(seconds=sync_duration)
 
-        # 更新数据源最近同步时间（不因质量校验改变连接状态）
         source.last_sync_time = task_log.end_time
-
         db.commit()
         db.refresh(task_log)
 
