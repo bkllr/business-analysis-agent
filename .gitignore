@@ -36,6 +36,14 @@ server/storage/reports/
 # Environment variables (keep .env.example)
 .env
 
-# Test scripts
+# Debug & log files
+debug.log
+*.log
+
+# Dev helper scripts
 test_login.py
 reset_passwords.py
+test_api.py
+test_build_chart.py
+check_db.py
+git_push.ps1

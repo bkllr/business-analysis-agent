@@ -26,9 +26,8 @@
 ### 1. 克隆
 
 ```bash
-git clone http://118.195.226.124:9000/liang_lan_rui/sx.git
-cd sx
-git checkout lll
+git clone https://github.com/bkllr/business-analysis-agent.git
+cd business-analysis-agent
 ```
 
 ### 2. 后端 (FastAPI)
@@ -98,7 +97,7 @@ start "" "app\release\BusinessAnalysisAgent.exe"
 
 使用前需修改脚本内的路径常量:
 ```bat
-set "PROJECT=C:\你的路径\sx"
+set "PROJECT=C:\你的路径\business-analysis-agent"
 set "QT_TOOLS=C:\Qt\Tools\mingw1310_64\bin"
 set "QT_LIBS=C:\Qt\6.11.1\mingw_64\bin"
 ```
