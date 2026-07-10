@@ -56,11 +56,38 @@ def _prev_month_period(period: str) -> str:
     return f"{year:04d}-{month - 1:02d}"
 
 
+def _next_month_period(period: str) -> str:
+    """返回下个月份"""
+    year, month = int(period[:4]), int(period[5:7])
+    if month == 12:
+        return f"{year + 1:04d}-01"
+    return f"{year:04d}-{month + 1:02d}"
+
+
 def _calc_change_rate(current: float, previous: float) -> Optional[float]:
     """计算变化率，previous 为 0 时返回 None"""
     if previous is None or previous == 0:
         return None
     return round((current - previous) / previous * 100, 2)
+
+
+def _moving_average_forecast(values: List[float], horizon: int = 3, window: int = 3) -> List[float]:
+    """轻量预测：滚动均值 + 简单趋势修正，适合小样本场景。"""
+    if not values:
+        return []
+    history = [float(v) for v in values]
+    forecasts = []
+    for _ in range(horizon):
+        recent = history[-window:] if len(history) >= window else history
+        base = sum(recent) / len(recent)
+        trend = 0.0
+        if len(recent) >= 2:
+            diffs = [recent[i] - recent[i - 1] for i in range(1, len(recent))]
+            trend = sum(diffs) / len(diffs) * 0.5
+        predicted = max(base + trend, 0.0)
+        forecasts.append(round(predicted, 2))
+        history.append(predicted)
+    return forecasts
 
 
 def _build_query(
@@ -304,6 +331,95 @@ def analyze_trend(
     return ApiResponse.ok(AnalysisResponse(
         type="trend",
         title=f"{_get_indicator_name(db, req.indicator_code)} 近6个月趋势",
+        items=items,
+        chart=chart,
+    ))
+
+
+@router.post("/forecast")
+def analyze_forecast(
+    req: AnalyzeRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """轻量趋势预警：近12个月实际值 + 未来3个月移动平均预测。"""
+    latest_period = req.period
+    if not latest_period:
+        latest_period = db.query(func.max(IndicatorWideTable.stat_period)).filter(
+            IndicatorWideTable.indicator_code == req.indicator_code
+        ).scalar()
+    if not latest_period:
+        raise HTTPException(status_code=404, detail="暂无可用于预测的历史数据")
+
+    periods = list(reversed(_get_period_range(latest_period, months=12)))
+    rows = _build_query(
+        db, req.indicator_code, periods,
+        req.province_code, current_user, req.city_code,
+    ).all()
+
+    period_map = {}
+    for r in rows:
+        period_map[r.stat_period] = period_map.get(r.stat_period, 0.0) + r.value
+
+    actual_items = []
+    actual_values = []
+    for period in periods:
+        if period not in period_map:
+            continue
+        value = round(period_map[period], 2)
+        actual_values.append(value)
+        actual_items.append(AnalysisItem(
+            label=period,
+            current=value,
+            previous=None,
+            change_rate=None,
+            anomaly_flag=False,
+        ))
+
+    if len(actual_values) < 3:
+        raise HTTPException(status_code=400, detail="历史数据少于3期，暂无法生成趋势预警")
+
+    forecasts = _moving_average_forecast(actual_values, horizon=3, window=3)
+    baseline_values = actual_values[-3:]
+    baseline = sum(baseline_values) / len(baseline_values)
+    threshold = settings.anomaly_threshold_pct
+
+    forecast_items = []
+    forecast_period = actual_items[-1].label
+    for value in forecasts:
+        forecast_period = _next_month_period(forecast_period)
+        change_rate = _calc_change_rate(value, baseline)
+        is_anomaly = change_rate is not None and abs(change_rate) > threshold
+        forecast_items.append(AnalysisItem(
+            label=forecast_period,
+            current=round(value, 2),
+            previous=round(baseline, 2),
+            change_rate=change_rate,
+            anomaly_flag=is_anomaly,
+        ))
+
+    ind_name = _get_indicator_name(db, req.indicator_code)
+    unit = _get_indicator_unit(db, req.indicator_code)
+    items = actual_items + forecast_items
+    chart = ChartData(
+        type="line",
+        title=f"{ind_name} 实际 vs 预测",
+        labels=[item.label for item in items],
+        series=[
+            ChartSeries(name="实际值", data=[item.current for item in actual_items]),
+            ChartSeries(name="预测值", data=[item.current for item in forecast_items]),
+        ],
+        unit=unit,
+        annotations=[
+            ChartAnnotation(index=len(actual_items) + i, label="预警", is_anomaly=True)
+            for i, item in enumerate(forecast_items)
+            if item.anomaly_flag
+        ],
+    )
+
+    return ApiResponse.ok(AnalysisResponse(
+        type="forecast",
+        title=f"{ind_name} 轻量趋势预警（移动平均）",
         items=items,
         chart=chart,
     ))

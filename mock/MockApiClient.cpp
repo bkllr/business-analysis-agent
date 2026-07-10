@@ -77,6 +77,32 @@ void MockApiClient::analyze(const QString&, const QString& analysisType,
     });
 }
 
+void MockApiClient::forecast(const QString&, const QString&, const QString&, const QString&)
+{
+    QByteArray json = R"JSON({
+  "code": 200,
+  "message": "success",
+  "data": {
+    "type": "forecast",
+    "title": "营业收入 轻量趋势预警（移动平均）",
+    "items": [
+      {"label":"2024-01","current":118.2,"previous":null,"change_rate":null,"anomaly_flag":false},
+      {"label":"2024-02","current":121.4,"previous":null,"change_rate":null,"anomaly_flag":false},
+      {"label":"2024-03","current":126.9,"previous":null,"change_rate":null,"anomaly_flag":false},
+      {"label":"2024-04","current":130.1,"previous":null,"change_rate":null,"anomaly_flag":false},
+      {"label":"2024-05","current":128.6,"previous":null,"change_rate":null,"anomaly_flag":false},
+      {"label":"2024-06","current":132.8,"previous":null,"change_rate":null,"anomaly_flag":false},
+      {"label":"2024-07","current":131.6,"previous":130.5,"change_rate":0.84,"anomaly_flag":false},
+      {"label":"2024-08","current":132.4,"previous":130.5,"change_rate":1.46,"anomaly_flag":false},
+      {"label":"2024-09","current":132.7,"previous":130.5,"change_rate":1.69,"anomaly_flag":false}
+    ]
+  }
+})JSON";
+    emitResponseDelayed([this, json]() {
+        emit forecastFinished(ApiResponse::fromJson(json));
+    });
+}
+
 // ============================================================
 // 指标管理
 // ============================================================

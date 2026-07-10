@@ -40,6 +40,10 @@ public:
                          const QString& period,
                          const QString& provinceCode = QString(),
                          const QString& cityCode = QString()) = 0;
+    virtual void forecast(const QString& indicatorCode,
+                          const QString& period,
+                          const QString& provinceCode = QString(),
+                          const QString& cityCode = QString()) = 0;
 
     // P1-1: 根因关联分析
     virtual void analyzeRootCause(const QString& indicatorCode,
@@ -127,6 +131,7 @@ signals:
 
     // 分析信号
     void analyzeFinished(const ApiResponse& response);
+    void forecastFinished(const ApiResponse& response);
     void rootCauseFinished(const ApiResponse& response);
     void topicAnalysisFinished(const ApiResponse& response);
 

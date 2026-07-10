@@ -5,6 +5,8 @@
 #include <QtCharts/QBarCategoryAxis>
 #include <QtCharts/QValueAxis>
 #include <QPainter>
+#include <QPen>
+#include <QColor>
 
 TrendChart::TrendChart(QWidget* parent)
     : QWidget(parent)
@@ -30,16 +32,34 @@ void TrendChart::setData(const AnalysisResult& result)
     chart->setTitle(result.title.isEmpty()
                     ? (result.indicatorName + " 趋势")
                     : result.title);
-    chart->legend()->setVisible(false);
+    const bool hasForecast = result.title.contains("预测") || result.title.contains("预警");
+    chart->legend()->setVisible(hasForecast);
 
     auto* series = new QLineSeries();
-    series->setName(result.indicatorName);
+    series->setName(hasForecast ? "实际值" : result.indicatorName);
+
+    auto* forecastSeries = hasForecast ? new QLineSeries() : nullptr;
+    if (forecastSeries) {
+        forecastSeries->setName("预测值");
+        QPen pen(QColor("#F59E0B"));
+        pen.setWidth(2);
+        pen.setStyle(Qt::DashLine);
+        forecastSeries->setPen(pen);
+    }
 
     QStringList labels;
     for (int i = 0; i < result.items.size(); ++i) {
         const auto& item = result.items.at(i);
         labels << item.label;
-        series->append(i, item.current);
+        if (hasForecast && item.previous != 0.0 && forecastSeries) {
+            if (forecastSeries->count() == 0 && i > 0) {
+                const auto& prevItem = result.items.at(i - 1);
+                forecastSeries->append(i - 1, prevItem.current);
+            }
+            forecastSeries->append(i, item.current);
+        } else {
+            series->append(i, item.current);
+        }
     }
 
     // 高亮异常点
@@ -52,6 +72,9 @@ void TrendChart::setData(const AnalysisResult& result)
     }
 
     chart->addSeries(series);
+    if (forecastSeries && forecastSeries->count() > 0) {
+        chart->addSeries(forecastSeries);
+    }
 
     auto* axisX = new QBarCategoryAxis();
     axisX->append(labels);
@@ -78,11 +101,17 @@ void TrendChart::setData(const AnalysisResult& result)
 
     chart->addAxis(axisX, Qt::AlignBottom);
     series->attachAxis(axisX);
+    if (forecastSeries && forecastSeries->count() > 0) {
+        forecastSeries->attachAxis(axisX);
+    }
 
     auto* axisY = new QValueAxis();
     if (!result.unit.isEmpty()) axisY->setTitleText(result.unit);
     chart->addAxis(axisY, Qt::AlignLeft);
     series->attachAxis(axisY);
+    if (forecastSeries && forecastSeries->count() > 0) {
+        forecastSeries->attachAxis(axisY);
+    }
 
     chart->setAnimationOptions(QChart::SeriesAnimations);
 

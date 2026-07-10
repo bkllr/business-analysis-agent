@@ -19,10 +19,63 @@ settings = get_settings()
 # ============================================================
 # LLM System Prompt
 # ============================================================
-SYSTEM_PROMPT = """你是一个经营分析系统的智能助手，负责将用户的自然语言问题解析为结构化的查询参数。
+# 可用指标代码列表（从 INDICATOR_KEYWORDS 映射表 + 数据库指标定义生成）
+AVAILABLE_INDICATORS = {
+    "revenue": "营收/收入/营业额",
+    "net_profit": "净利润",
+    "ebitda": "EBITDA",
+    "arpu": "ARPU/户均收入",
+    "operating_cost": "运营成本",
+    "capex": "资本性支出",
+    "user_count": "移动用户数/用户总量",
+    "new_user_count": "新增移动用户",
+    "churn_count": "流失用户数",
+    "5g_user_count": "5G用户数",
+    "5g_penetration": "5G渗透率",
+    "broadband_user": "宽带用户数",
+    "broadband_revenue": "宽带业务收入",
+    "4g_base_station": "4G基站数",
+    "5g_base_station": "5G基站数",
+    "traffic_volume": "手机流量/数据流量",
+    "channel_count": "实体渠道数",
+    "online_ratio": "线上办理占比",
+    "complaint_count": "投诉工单数/投诉量",
+    "nps_score": "NPS满意度",
+    "network_avail": "网络可用率",
+    "fault_mttr": "故障平均修复时长",
+    "customer_count": "政企客户数",
+    "iptv_user": "IPTV用户数",
+    "iot_connection": "物联网连接数",
+    "idc_revenue": "IDC收入",
+    "cloud_revenue": "云业务收入",
+    "mobile_user_count": "移动用户",
+    "dou": "DOU/户均流量",
+    "complaint_rate": "投诉率",
+    "fault_count": "故障数",
+    "fault_order_count": "故障工单量",
+    "install_migration_count": "装移机工单",
+    "timeout_rate": "工单超时率",
+    "fault_duration_avg": "故障处理时长",
+    "network_quality": "网络质量",
+    "drop_rate": "掉线率",
+    "kpi_completion": "KPI完成率",
+    "call_duration": "通话时长",
+    "gov_enterprise_revenue": "政企收入",
+}
+
+
+def _build_system_prompt() -> str:
+    """动态构建 System Prompt，包含可用指标列表"""
+    indicator_list = "\n".join(
+        f"    - {code}: {desc}" for code, desc in AVAILABLE_INDICATORS.items()
+    )
+    return f"""你是一个经营分析系统的智能助手，负责将用户的自然语言问题解析为结构化的查询参数。
+以下是系统支持的指标代码列表：
+{indicator_list}
+
 请从用户输入中提取以下槽位信息，以 JSON 格式返回：
-{
-    "indicator_code": "指标代码，未知则为 null",
+{{
+    "indicator_code": "从上述列表中选择最匹配的指标代码，未知则为 null",
     "indicator_keyword": "用户原文中提到的指标关键词（如'收入''用户数'），用于后续模糊匹配",
     "time_period": "时间范围（如 2024-05。若涉及多个月份则用逗号分隔如 2024-04,2024-05。相对时间需换算：本月=当前月，上月=前一个月，去年=前一年同月）",
     "province_code": "省份代码（如 JS=江苏、GD=广东、ZJ=浙江。多个省份用逗号分隔如 JS,ZJ。未指定则返回 null）",
@@ -30,7 +83,7 @@ SYSTEM_PROMPT = """你是一个经营分析系统的智能助手，负责将用�
     "action": "操作类型：query=查询数值, trend=趋势(含'对比X和Y的趋势'这类多省份趋势对比), compare_yoy=同比, compare_mom=环比, rank=排名(仅当用户明确说'排名''排行''前几'时), proportion=占比/构成, summary=汇总概览",
     "limit": "排名前N或限制条数（数字，无则为 null）",
     "answer_text": "对用户问题的友好自然语言回答（简短一句话）"
-}
+}}
 注意：如果用户说'对比A和B的趋势'或'A和B近N个月XX对比'，action 应为 trend（不是 rank），province_code 应为所有提及省份的逗号连接。
 只返回 JSON，不要其他文字。"""
 
@@ -307,7 +360,7 @@ def parse_query(text: str, context_rounds: list = None) -> dict:
         result = _keyword_parse(text)
         # 融合上下文信息
         if context_rounds and not result.get("indicator_code"):
-            for rd in reversed(context_rounds[-3:]):
+            for rd in reversed(context_rounds[-5:]):
                 ctx_query = rd.get("query", "") if isinstance(rd, dict) else ""
                 if ctx_query:
                     inherited = _fuzzy_match_indicator(ctx_query)
@@ -323,11 +376,11 @@ def parse_query(text: str, context_rounds: list = None) -> dict:
             api_key=settings.openai_api_key,
             base_url=settings.openai_base_url,
         )
-        messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+        messages = [{"role": "system", "content": _build_system_prompt()}]
 
-        # 加入历史上下文（最近3轮）
+        # 加入历史上下文（最近5轮，包含向量检索命中的相关历史）
         if context_rounds:
-            for round_data in context_rounds[-3:]:
+            for round_data in context_rounds[-5:]:
                 messages.append({
                     "role": "user",
                     "content": round_data.get("query", "")

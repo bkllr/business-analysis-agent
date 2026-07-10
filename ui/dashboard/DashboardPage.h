@@ -50,6 +50,7 @@ protected:
 
 private slots:
     void onAnalyzeFinished(const ApiResponse& response);
+    void onForecastFinished(const ApiResponse& response);
 
 private:
     void setupUi();

@@ -23,6 +23,7 @@ class ChatPage : public QWidget
     Q_OBJECT
 public:
     explicit ChatPage(IApiClient* apiClient, QWidget* parent = nullptr);
+    void resetConversation();
 
 private slots:
     void onSendClicked();
@@ -37,6 +38,7 @@ protected:
 
 private:
     void setupUi();
+    void appendWelcomeContent();
     void appendUserBubble(const QString& text);
     void appendSystemBubble(const QString& text,
                             const ChartWidget* chart = nullptr,

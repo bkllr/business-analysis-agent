@@ -153,6 +153,7 @@ void MainWindow::setCurrentUser(const UserModel& user)
     applyPermissions();
 
     // 设置各页面权限
+    static_cast<ChatPage*>(m_chatPage)->resetConversation();
     static_cast<AdminPage*>(m_adminPage)->setCurrentUser(user);
 
     // 默认跳转到首页

@@ -84,6 +84,7 @@ namespace Api {
     inline const QString ANALYSIS_TREND   = "/api/analysis/trend";
     inline const QString ANALYSIS_RANKING = "/api/analysis/ranking";
     inline const QString ANALYSIS_ANOMALY = "/api/analysis/anomaly";
+    inline const QString ANALYSIS_FORECAST = "/api/analysis/forecast";
 
     // 指标管理
     inline const QString INDICATORS       = "/api/indicators";

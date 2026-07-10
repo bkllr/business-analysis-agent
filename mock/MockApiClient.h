@@ -24,6 +24,10 @@ public:
                  const QString& period,
                  const QString& provinceCode = QString(),
                  const QString& cityCode = QString()) override;
+    void forecast(const QString& indicatorCode,
+                  const QString& period,
+                  const QString& provinceCode = QString(),
+                  const QString& cityCode = QString()) override;
 
     void getIndicators(const QString& categoryCode = QString(),
                        const QString& search = QString()) override;

@@ -26,6 +26,7 @@ from ..schemas import (
 from ..auth import get_current_user
 from ..middleware.geo_filter import apply_province_filter
 from ..llm import parse_query, append_round, get_context
+from ..chat_history_store import append_user_history, search_user_history
 from ..config import get_settings
 
 router = APIRouter(prefix="/api/query", tags=["智能问数"])
@@ -395,7 +396,21 @@ def natural_query(
     server_ctx = get_context(req.session_id)
     client_ctx = [{"query": r.query, "result_summary": r.result_summary}
                   for r in req.context_rounds]
-    merged_ctx = (server_ctx + client_ctx)[-3:]
+    history_matches = search_user_history(current_user.id, req.query_text, limit=3)
+    history_ctx = []
+    for item in history_matches:
+        parsed_item = item.get("parsed") or {}
+        parsed_summary = (
+            f"历史结构化条件：指标={parsed_item.get('indicator_code') or ''}，"
+            f"时间={parsed_item.get('time_period') or ''}，"
+            f"地域={parsed_item.get('province_code') or ''}，"
+            f"动作={parsed_item.get('action') or ''}"
+        )
+        history_ctx.append({
+            "query": item.get("query_text", ""),
+            "result_summary": f"{item.get('result_summary', '')}；{parsed_summary}",
+        })
+    merged_ctx = (history_ctx + server_ctx + client_ctx)[-5:]
 
     # 2. 语义解析
     # 快速路径：原文含多省+趋势/对比 → 手动构建，绕过LLM和所有导入
@@ -463,6 +478,19 @@ def natural_query(
         warnings.append("未能识别指标，已使用默认指标'营收'")
         confidence = 0.0
 
+    parsed_for_history = dict(parsed)
+    parsed_for_history.update({
+        "indicator_code": indicator_code,
+        "indicator_keyword": indicator_keyword,
+        "time_period": time_period,
+        "province_code": province_code,
+        "city_code": city_code,
+        "action": action,
+        "limit": limit,
+        "_confidence": confidence,
+        "_source": parse_source,
+    })
+
     # 4. 执行数据查询
     rows = _query_indicator(
         db, indicator_code, time_period, province_code,
@@ -529,6 +557,18 @@ def natural_query(
 
     if not answer_text:
         answer_text = f"已查询 {info['name']}，{time_period}，共{len(rows)}条记录"
+
+    try:
+        append_user_history(
+            user_id=current_user.id,
+            session_id=req.session_id,
+            query_text=req.query_text,
+            assistant_text=answer_text,
+            parsed=parsed_for_history,
+            result_summary=result_summary,
+        )
+    except Exception:
+        pass
 
     return ApiResponse.ok(
         NaturalQueryResponse(

@@ -28,6 +28,10 @@ public:
                  const QString& period,
                  const QString& provinceCode = QString(),
                  const QString& cityCode = QString()) override;
+    void forecast(const QString& indicatorCode,
+                  const QString& period,
+                  const QString& provinceCode = QString(),
+                  const QString& cityCode = QString()) override;
 
     // P1-1
     void analyzeRootCause(const QString& indicatorCode, const QString& period,

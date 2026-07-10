@@ -33,6 +33,12 @@ Thumbs.db
 # Server reports output
 server/storage/reports/
 
+# Chat history runtime data
+server/chat_history/
+
+# Python virtual environment
+server/venv/
+
 # Environment variables (keep .env.example)
 .env
 

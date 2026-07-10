@@ -189,6 +189,22 @@ void ApiClient::analyze(const QString& indicatorCode,
     });
 }
 
+void ApiClient::forecast(const QString& indicatorCode,
+                         const QString& period,
+                         const QString& provinceCode,
+                         const QString& cityCode)
+{
+    QJsonObject body;
+    body["indicator_code"] = indicatorCode;
+    body["period"]         = period;
+    if (!provinceCode.isEmpty()) body["province_code"] = provinceCode;
+    if (!cityCode.isEmpty())     body["city_code"]     = cityCode;
+
+    postJson(Constants::Api::ANALYSIS_FORECAST, body, [this](const ApiResponse& r) {
+        emit forecastFinished(r);
+    });
+}
+
 // ============================================================
 // 指标管理
 // ============================================================

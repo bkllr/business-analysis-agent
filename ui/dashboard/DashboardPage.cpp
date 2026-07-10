@@ -58,6 +58,8 @@ DashboardPage::DashboardPage(IApiClient* apiClient, QWidget* parent)
 
     connect(m_apiClient, &IApiClient::analyzeFinished,
             this, &DashboardPage::onAnalyzeFinished);
+    connect(m_apiClient, &IApiClient::forecastFinished,
+            this, &DashboardPage::onForecastFinished);
 }
 
 void DashboardPage::setupUi()
@@ -126,7 +128,7 @@ void DashboardPage::setupUi()
     auto* trendLayout = new QVBoxLayout(trendSection);
     trendLayout->setContentsMargins(16, 12, 16, 12);
 
-    auto* trendTitle = new QLabel("营收趋势（近12个月）", trendSection);
+    auto* trendTitle = new QLabel("营收趋势预警（实际 vs 预测）", trendSection);
     trendTitle->setObjectName("sectionTitle");
     trendLayout->addWidget(trendTitle);
 
@@ -166,6 +168,7 @@ void DashboardPage::loadData()
     for (const auto& r : reqs) {
         m_apiClient->analyze(r.code, "yoy", "2024-06");
     }
+    m_apiClient->forecast("revenue", "2024-06");
 }
 
 void DashboardPage::refresh()
@@ -205,8 +208,14 @@ void DashboardPage::onAnalyzeFinished(const ApiResponse& response)
         }
     }
 
-    // 营收趋势图用第一个响应渲染
-    if (m_pendingRequests == m_kpiRequests.size() - 1 && !result.items.isEmpty()) {
+}
+
+void DashboardPage::onForecastFinished(const ApiResponse& response)
+{
+    if (!response.isSuccess()) return;
+
+    AnalysisResult result = AnalysisResult::fromJson(response.data);
+    if (!result.items.isEmpty()) {
         m_trendChart->setData(result);
     }
 }

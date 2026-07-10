@@ -57,25 +57,6 @@ void ChatPage::setupUi()
     m_scrollArea->setWidget(m_scrollContent);
     mainLayout->addWidget(m_scrollArea, 1);
 
-    // ---- 欢迎语 ----
-    appendSystemBubble("您好！我是经营分析智能体，您可以用自然语言提问，例如：");
-
-    // ---- 推荐问题卡片 ----
-    QStringList welcomeSuggestions {
-        "查看2024年5月各省营收排名",
-        "对比江苏省和浙江省近三个月营收趋势",
-        "当前月度KPI完成率多少？"
-    };
-    auto* welcomeSugBar = new SuggestionBar(welcomeSuggestions, m_scrollContent);
-    auto* sugWrapper = new QWidget(m_scrollContent);
-    auto* sugLayout = new QHBoxLayout(sugWrapper);
-    sugLayout->setContentsMargins(0, 4, 24, 8);
-    sugLayout->addWidget(welcomeSugBar);
-    sugLayout->addStretch();
-    connect(welcomeSugBar, &SuggestionBar::suggestionClicked,
-            this, &ChatPage::onSuggestionClicked);
-    m_bubbleLayout->insertWidget(m_bubbleLayout->count() - 1, sugWrapper);
-
     // ---- 输入区 ----
     auto* inputArea = new QWidget(this);
     inputArea->setObjectName("chatInputArea");
@@ -100,6 +81,67 @@ void ChatPage::setupUi()
     inputLayout->addWidget(m_sendBtn, 0, Qt::AlignBottom);
 
     mainLayout->addWidget(inputArea);
+    resetConversation();
+}
+
+void ChatPage::resetConversation()
+{
+    if (m_streamTimer) {
+        m_streamTimer->stop();
+    }
+
+    m_sessionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    m_contextRounds.clear();
+    m_lastUserQuery.clear();
+    m_streamBubble = nullptr;
+    m_streamFullText.clear();
+    m_streamIndex = 0;
+    m_pendingChart = nullptr;
+    m_pendingSuggestions.clear();
+    m_pendingQueryDesc.clear();
+    m_pendingSqlSummary.clear();
+    m_pendingIndicatorName.clear();
+    m_pendingSourceDesc.clear();
+    m_loadingBubble = nullptr;
+    m_loadingLabel = nullptr;
+    m_isLoading = false;
+    if (m_sendBtn) m_sendBtn->setEnabled(true);
+    if (m_inputEdit) {
+        m_inputEdit->setReadOnly(false);
+        m_inputEdit->clear();
+    }
+
+    if (m_bubbleLayout) {
+        while (m_bubbleLayout->count() > 1) {
+            QLayoutItem* item = m_bubbleLayout->takeAt(0);
+            if (item->widget()) {
+                delete item->widget();
+            }
+            delete item;
+        }
+    }
+
+    appendWelcomeContent();
+}
+
+void ChatPage::appendWelcomeContent()
+{
+    appendSystemBubble("您好！我是经营分析智能体，您可以用自然语言提问，例如：");
+
+    QStringList welcomeSuggestions {
+        "查看2024年5月各省营收排名",
+        "对比江苏省和浙江省近三个月营收趋势",
+        "当前月度KPI完成率多少？"
+    };
+    auto* welcomeSugBar = new SuggestionBar(welcomeSuggestions, m_scrollContent);
+    auto* sugWrapper = new QWidget(m_scrollContent);
+    auto* sugLayout = new QHBoxLayout(sugWrapper);
+    sugLayout->setContentsMargins(0, 4, 24, 8);
+    sugLayout->addWidget(welcomeSugBar);
+    sugLayout->addStretch();
+    connect(welcomeSugBar, &SuggestionBar::suggestionClicked,
+            this, &ChatPage::onSuggestionClicked);
+    m_bubbleLayout->insertWidget(m_bubbleLayout->count() - 1, sugWrapper);
 }
 
 bool ChatPage::eventFilter(QObject* obj, QEvent* event)
