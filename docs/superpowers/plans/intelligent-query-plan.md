@@ -32,22 +32,24 @@
 server/app/routers/query.py → semantic_parser.py → database.py → 返回
 ```
 
-## Task 2：DeepSeek LLM 集成
+## Task 2：DeepSeek LLM 集成与 Prompt 工程
 
 **目标**：实现语义解析，将自然语言转为结构化查询
 
 **步骤**：
 1. 在 `server/app/llm/semantic_parser.py` 中封装 DeepSeek API 调用
-2. 设计 Prompt 模板：提取指标、时间、地域、分析维度
-3. 解析 LLM 返回的 JSON 结构化结果
-4. 计算置信度评分
-5. 处理超时（60s）和异常降级
-6. 在 `server/app/llm/context_manager.py` 实现多轮上下文管理
+2. 构建 `AVAILABLE_INDICATORS` 字典（38 个指标代码 → 中文描述映射）
+3. 实现 `_build_system_prompt()` 动态构建 Prompt，将可用指标列表注入 System Message
+4. 解析 LLM 返回的 JSON 结构化结果，提取 7 个槽位
+5. LLM 未识别指标时，自动用 `_fuzzy_match_indicator()` 关键词匹配补充
+6. 处理超时（25s）和异常降级
+7. 在 `server/app/llm/context_manager.py` 实现多轮上下文管理
 
 **注意事项**：
-- DeepSeek API 使用 OpenAI 兼容格式
-- API Key 通过环境变量 `DEEPSEEK_API_KEY` 配置
-- 超时需设置 `httpx.Timeout(60.0)`
+- DeepSeek API 使用 OpenAI 兼容格式（`base_url=https://api.deepseek.com`）
+- API Key 通过环境变量 `OPENAI_API_KEY` 配置（.env 文件）
+- 超时需设置 `timeout=25`
+- API Key 失效时（401）自动降级到关键词匹配，不影响系统可用性
 
 ## Task 3：前端聊天界面搭建
 
@@ -85,8 +87,39 @@ server/app/routers/query.py → semantic_parser.py → database.py → 返回
 1. `SuggestionBar.cpp` - 推荐问题胶囊按钮栏
 2. 点击自动填入输入框
 3. 欢迎页显示 3 个示例推荐问题
-4. `ChatBubble` 中添加"查看查询逻辑"展开面板
+4. `ChatBubble` 中添加“查看查询逻辑”展开面板
 5. SQL 摘要使用深色代码块渲染
+
+## Task 6：对话历史存储与向量检索
+
+**目标**：实现用户对话历史的持久化存储和语义检索
+
+**步骤**：
+1. 创建 `server/app/chat_history_store.py` 模块
+2. 实现 JSONL 文件存储：每个用户一个 `user_<id>.jsonl` 文件，每行一条对话记录
+3. 实现向量嵌入：优先使用 text2vec SentenceModel 生成语义向量
+4. 降级方案：text2vec 不可用时使用 MD5 哈希向量（128 维）
+5. 集成 ChromaDB 向量索引：`PersistentClient` 存储到 `server/chat_history/chroma/`
+6. 实现 `search_user_history()` 函数：ChromaDB 优先查询，失败时降级到 JSONL 本地余弦相似度搜索
+7. 查询时按 `user_id` 元数据过滤，防止跨用户历史召回
+8. 在 `query.py` 中集成：新提问时自动召回 Top 3 相关历史，注入上下文
+9. 在 `.gitignore` 中排除 `server/chat_history/` 目录
+
+**关键文件**：
+- `server/app/chat_history_store.py`（新增，~270 行）
+- `server/requirements.txt`（新增 `chromadb`、`text2vec` 依赖）
+- `server/app/routers/query.py`（集成 `append_user_history` 和 `search_user_history`）
+
+## Task 7：快速路径与降级策略
+
+**目标**：优化常见场景的响应速度，确保异常场景的可用性
+
+**步骤**：
+1. 在 `query.py` 中实现快速路径：检测原文含 ≥2 个省份 + 趋势关键词时，绕过 LLM 直接手工构建
+2. 实现无数据自动回退：当前月份无数据时自动查询最新可用月份
+3. 实现指标库相似搜索：编辑距离搜索 `indicator_definitions` 表，返回 Top 5 相近指标
+4. 实现上下文继承：当前轮未识别指标时，从历史对话中继承上一轮指标
+5. 在 `_build_chart()` 中实现 5 种图表类型的自动选择逻辑（bar/line/pie/horizontal_bar/gauge）
 
 ## 验证清单
 
@@ -96,3 +129,7 @@ server/app/routers/query.py → semantic_parser.py → database.py → 返回
 - [ ] 推荐问题点击自动填入
 - [ ] 查询逻辑面板展开/收起正常
 - [ ] 气泡宽度随窗口缩放自适应
+- [ ] DeepSeek API Key 失效时自动降级到关键词匹配
+- [ ] 多省份趋势对比触发快速路径，返回多折线图
+- [ ] 对话历史正确保存到 JSONL 文件
+- [ ] 向量检索能召回相关历史对话辅助解析

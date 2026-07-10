@@ -107,10 +107,59 @@ chart->addSeries(series);
 
 **步骤**：
 1. 后端新增 `/api/v1/analysis/anomaly` 端点
-2. 异常检测算法：均值 ± 2σ 标记异常
-3. 前端省份下拉框：全国 + 6 省
-4. 省份 code 作为 API 参数传递
-5. 异常结果复用 RankingTable 展示
+2. 异常检测算法：基于可配置阈值（`ANOMALY_THRESHOLD_PCT`，默认 ±15%）检测同比变化率异常
+3. 仅返回变化率超过阈值的省份/城市
+4. 前端省份下拉框：全国 + 6 省
+5. 省份 code 作为 API 参数传递
+6. 异常结果复用 RankingTable 展示
+
+## Task 7：轻量趋势预警
+
+**目标**：实现基于移动平均的趋势预测和预警
+
+**步骤**：
+1. 后端新增 `/api/v1/analysis/forecast` 端点
+2. 实现 `_moving_average_forecast()` 函数：滚动均值 + 简单趋势修正（最近 3 期平均变化率 × 0.5）
+3. 查询近 12 个月实际值，生成未来 3 个月预测值
+4. 预测值与近 3 期均值对比，超阈值标记预警点
+5. 返回 `ChartData` 包含两条折线：实际值序列 + 预测值序列
+6. 历史数据少于 3 期时返回 400 错误
+7. 前端复用趋势图组件，用不同颜色区分实际值和预测值曲线
+
+**关键代码**：
+```python
+def _moving_average_forecast(values, horizon=3, window=3):
+    for _ in range(horizon):
+        recent = history[-window:]
+        base = sum(recent) / len(recent)
+        trend = sum(diffs) / len(diffs) * 0.5  # 趋势修正
+        predicted = max(base + trend, 0.0)
+```
+
+## Task 8：根因关联分析
+
+**目标**：异常指标自动关联同分类相关指标
+
+**步骤**：
+1. 后端新增 `/api/v1/analysis/root-cause` 端点
+2. 目标指标未异常时直接返回空结果
+3. 从 `indicator_definitions` 查询同分类的其他指标
+4. 批量查询同分类指标的当期和去年同期数据
+5. 筛选同方向且变化幅度超过阈值的指标
+6. 计算关联度评分（基于变化率差异的相似度）
+7. 返回 Top N 根因，含解释文本
+
+## Task 9：专题分析
+
+**目标**：预定义主题一键多指标分析
+
+**步骤**：
+1. 数据库新增 `analysis_topics` 表，包含 `sections` JSON 字段
+2. 每个 Section 定义：分析类型（trend/ranking/yoy）、指标代码、标题
+3. `GET /api/v1/analysis/topics` 返回可用主题列表
+4. `POST /api/v1/analysis/topic` 接收主题代码和月份，依次执行所有 Section
+5. 每个 Section 调用对应的分析逻辑（复用已有的 trend/ranking/yoy 函数）
+6. 单个 Section 失败不影响其他 Section，记录警告日志
 
 ## 验证清单
 
@@ -121,3 +170,6 @@ chart->addSeries(series);
 - [ ] 省份筛选生效
 - [ ] 切换分析类型不出现空白页
 - [ ] Dashboard 分析请求不影响分析页
+- [ ] 趋势预警展示实际值+预测值双折线，超阈值点红色标注
+- [ ] 根因分析返回同分类相关指标，含关联度评分
+- [ ] 专题分析一键执行多指标多分析类型

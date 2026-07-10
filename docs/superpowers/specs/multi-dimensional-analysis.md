@@ -61,8 +61,36 @@
 ### MA-09：异常检测（Anomaly）
 
 - 调用 `/api/v1/analysis/anomaly` 端点
-- 返回异常指标列表，使用排名表格展示
+- 基于可配置阈值（`ANOMALY_THRESHOLD_PCT`，默认 ±15%）检测同比变化率异常
+- 仅返回变化率超过阈值的省份/城市
 - 异常标记使用红色/绿色箭头区分方向
+
+### MA-09a：轻量趋势预警（Forecast）
+
+- 调用 `/api/v1/analysis/forecast` 端点
+- 近 12 个月实际值 + 未来 3 个月移动平均预测（窗口大小 3）
+- 预测算法：滚动均值 + 简单趋势修正（最近 3 期平均变化率 × 0.5）
+- 结果包含实际值序列和预测值序列两条折线
+- 预测值与近 3 期均值对比，超阈值自动标记预警点
+- 图表显示“实际值”和“预测值”两条曲线，预警点用红色标注
+- 历史数据少于 3 期时返回 400 错误
+
+### MA-09b：根因关联分析（Root Cause）
+
+- 调用 `/api/v1/analysis/root-cause` 端点
+- 针对异常指标，在同分类下自动寻找变化方向一致的相关指标
+- 算法：计算同分类其他指标的同比变化率，筛选同方向且变化幅度超过阈值的指标
+- 关联度评分：基于变化率差异计算相似度（0-1），越接近 1 表示相关性越强
+- 返回 Top N 根因指标，包含解释文本（如“宽带收入同比+12.3%，与营收(+15.2%)同向”）
+- 如果目标指标未检测到异常，直接返回空结果
+
+### MA-09c：专题分析（Topic）
+
+- 调用 `GET /api/v1/analysis/topics` 获取可用主题列表
+- 调用 `POST /api/v1/analysis/topic` 执行主题分析
+- 每个主题包含多个分析 Section，每个 Section 指定指标代码和分析类型（trend/ranking/yoy）
+- 一次请求自动执行所有 Section，返回多组结果
+- 示例主题：“经营健康度”包含营收趋势、用户数排名、ARPU 同比等 Section
 
 ### MA-10：信号隔离
 
@@ -84,7 +112,7 @@
 ## 接口契约
 
 ```
-POST /api/v1/analysis/analyze
+POST /api/v1/analysis/analyze    // 统一分析入口
 Request:  { "indicator_code": string, "type": "yoy"|"mom"|"trend"|"ranking"|"anomaly", "period": string, "province_code": string? }
 Response: {
   "code": 200,
@@ -92,16 +120,38 @@ Response: {
     "title": string,
     "unit": string,
     "type": string,
-    "items": [{ "label": string, "current": number, "previous": number, "change_rate": number, "anomaly_flag": string? }]
+    "items": [{ "label": string, "current": number, "previous": number, "change_rate": number, "anomaly_flag": string? }],
+    "chart": {
+      "type": "line"|"horizontal_bar",
+      "title": string,
+      "labels": string[],
+      "series": [{ "name": string, "data": number[] }],
+      "unit": string,
+      "annotations": [{ "index": number, "label": string, "is_anomaly": bool }]
+    }
   }
 }
+
+POST /api/v1/analysis/forecast   // 趋势预警
+POST /api/v1/analysis/root-cause // 根因关联
+GET  /api/v1/analysis/topics     // 主题列表
+POST /api/v1/analysis/topic      // 专题分析
 ```
+
+## 智能聚合逻辑
+
+- **未指定省份**：按 `province_code` 聚合，展示各省数据
+- **指定省份**：按 `city_code` 聚合，展示该省下各市数据
+- **权限过滤**：非集团角色自动追加 `province_code IN (用户权限范围)` 过滤条件
 
 ## 验收标准
 
-1. 选择"营业收入" + "同比" + "2024-06"，返回卡片展示各省同比数据
-2. 切换"趋势"类型，返回折线图
-3. 切换"排名"类型，返回排序表格
-4. 选择"异常"类型，返回异常检测结果
-5. 选择省份"江苏"，结果仅含江苏省数据
+1. 选择“营业收入” + “同比” + “2024-06”，返回卡片展示各省同比数据
+2. 切换“趋势”类型，返回折线图
+3. 切换“排名”类型，返回排序表格
+4. 选择“异常”类型，返回异常检测结果（仅含超阈值省份）
+5. 选择省份“江苏”，结果仅含江苏省下各市数据
 6. 快速切换分析类型，不出现空白页或结果串扰
+7. 趋势预警展示近 12 月实际值 + 3 月预测值，超阈值点红色标注
+8. 根因分析返回异常指标的同分类相关指标，含关联度评分和解释文本
+9. 专题分析一键执行多指标多分析类型，返回多组结果

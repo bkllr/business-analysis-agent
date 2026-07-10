@@ -49,10 +49,22 @@ CREATE TABLE report_tasks (
 
 **步骤**：
 1. `report_service.py` — 封装文档生成逻辑
-2. 使用 `python-docx` 生成 Word 文档
-3. 报告内容：标题 + KPI 摘要 + 趋势图表 + 省份排名
-4. 文件保存到 `server/storage/reports/{year}/{month}/`
-5. 生成成功更新状态为 `success`，失败更新为 `failed`
+2. 实现 `_query_indicator_data()` 函数：
+   - 从 `indicator_wide_table` 宽表查询指定月份数据
+   - 按用户地理权限过滤（集团角色看全国，普通用户看本省）
+   - 同时查询去年同期和上月数据，计算同比/环比变化率
+3. Word 报告生成（`python-docx`）：
+   - 标题：`doc.add_heading(f"经营分析月报 - {month}", level=0)`，居中
+   - 生成信息行：生成时间 + 生成人
+   - **第一节：核心指标概览**：按指标分组汇总，生成 5 列表格（指标名称/全国合计/单位/同比/环比），表格样式 `Light Grid Accent 1`
+   - **第二节：指标分析小结**：按总值降序取 Top 15 指标，每项生成摘要文本（全国合计 + 省均 + 省份数）
+4. PDF 报告生成（`reportlab`）：
+   - 自动检测系统中文字体：优先宋体(simsun.ttc) → 微软雅黑(msyh.ttc) → 文泉驿正黑
+   - 使用 `SimpleDocTemplate` + A4 页面
+   - 表头蓝色背景(#2563EB) + 白色文字，交替行色(白色/#F1F5F9)
+   - 使用 `Paragraph` + 自定义 `ParagraphStyle` 确保中文正确渲染
+5. 文件保存到 `server/storage/reports/{year}/{month}/`
+6. 生成成功更新状态为 `success`，失败更新为 `failed`
 
 **文件命名**：`report_{task_id}.{ext}`
 

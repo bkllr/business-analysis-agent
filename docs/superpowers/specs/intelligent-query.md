@@ -19,12 +19,50 @@
 - 输入框高度固定 48px，支持多行但不超过可视区域
 - 发送按钮在请求中禁用，防止重复提交
 
-### IQ-02：语义解析与查询生成
+### IQ-02：语义解析与查询生成（三层策略）
 
-- 后端接收自然语言文本 + 会话 ID
-- 调用 DeepSeek LLM 进行语义解析，提取：指标名称、时间范围、地域筛选、分析维度
+系统采用“LLM 优先 + 关键词兜底 + 模糊匹配增强”三层解析策略：
+
+**第一层：DeepSeek LLM 解析**
+- 调用 DeepSeek API（OpenAI 兼容格式），将自然语言转为结构化 JSON
+- System Prompt 动态注入 38 个可用指标代码及其中文描述，确保 LLM 能正确匹配指标
+- 提取槽位：指标代码、时间范围、省份代码、城市、操作类型、排名限制、回答文本
+- 支持相对时间换算（“本月”“上月”“去年”）和中文数字解析（“近三个月”）
+- LLM 未识别指标时，自动用关键词匹配补充，置信度降至 0.70
+- 超时上限 25 秒，失败时自动降级到第二层
+
+**第二层：增强关键词 + 模糊匹配**
+- 第一层：精确关键词匹配（按关键词长度降序，优先匹配长关键词如“云业务收入”而非“云”）
+- 第二层：编辑距离模糊匹配（SequenceMatcher > 0.65），捕捉用户输入中的错别字或简称
+- 省份匹配：支持 31 个省份 + 16 个主要城市
+- 操作类型匹配：同比、环比、排名、趋势、占比、汇总 6 种 action
+- 加权计算综合置信度：指标(0.35) > 时间(0.25) > 省份(0.20) > 操作(0.20)
+
+**第三层：指标库相似搜索（终极兜底）**
+- 当 LLM 和关键词均未识别到指标时，在指标库中用编辑距离搜索名称相近的指标
+- 相似度 > 0.3 的指标作为候选，取 Top 5 作为推荐
+- 如果候选存在，自动使用第一个候选指标并附加警告
+- 如果仍无候选，使用默认指标“revenue”并置置信度为 0.0
+
+**快速路径优化**
+- 当原文含 ≥2 个省份名称 + 趋势/对比关键词时，绕过 LLM 直接手工构建结构化查询
+- 显著降低多省份对比场景的响应延迟
+
+**上下文继承**
+- 当当前轮未识别到指标时，自动从最近 5 轮对话历史中继承上一轮的指标代码
+- 继承时置信度下限为 0.60，并附加“指标继承自上一轮对话”警告
+
 - 生成结构化查询并执行数据库查询
 - 返回置信度评分（0-1），置信度 < 0.5 时在回答中附加警告
+
+### IQ-02a：对话历史存储与向量检索
+
+- 每次查询完成后，自动将对话记录保存到用户专属 JSONL 文件（`server/chat_history/user_<id>.jsonl`）
+- 记录内容：用户原文、回答文本、解析后的结构化参数、向量 embedding、时间戳
+- 向量嵌入：优先使用 text2vec 模型生成语义向量，失败时降级到本地哈希向量（128 维 MD5 哈希）
+- 向量索引：使用 ChromaDB 持久化存储，查询时按 `user_id` 过滤防止跨用户召回
+- 新提问时自动召回 Top 3 相关历史，注入上下文辅助 LLM 理解追问意图
+- 单用户最多保存 1000 条历史记录
 
 ### IQ-03：图表可视化
 
@@ -76,24 +114,60 @@
 
 ```
 POST /api/v1/query/natural
-Request:  { "query": string, "session_id": string, "context_rounds": number }
+Request:  {
+  "query_text": string,        // 用户原始问题文本
+  "session_id": string,        // 会话 UUID
+  "context_rounds": [{          // 客户端携带的最近 N 轮对话
+    "query": string,
+    "result_summary": string
+  }]
+}
 Response: {
   "code": 200,
   "data": {
-    "answer_text": string,
-    "confidence": number,
-    "parse_warning": string?,
-    "chart": { "type": "bar"|"line"|"pie", "title": string, "data": [...] },
-    "suggestions": string[],
-    "query_logic": { "description": string, "sql_summary": string, "indicator_name": string, "source_desc": string }
+    "answer_text": string,      // 系统回答文本
+    "confidence": number,       // 解析置信度 (0-1)
+    "parse_warning": string?,   // 解析警告（如“LLM未识别指标”）
+    "chart": {
+      "type": "bar"|"line"|"pie"|"horizontal_bar"|"gauge",
+      "title": string,
+      "labels": string[],
+      "series": [{ "name": string, "data": number[] }],
+      "unit": string,
+      "annotations": [{ "index": number, "label": string, "is_anomaly": bool }]
+    },
+    "suggestions": string[],    // 推荐追问（最多3个）
+    "query_logic": {
+      "description": string,    // 人类可读的查询描述
+      "sql_summary": string,    // SQL 逻辑摘要
+      "indicator_name": string,
+      "indicator_code": string,
+      "source_desc": string     // 数据来源说明
+    }
   }
 }
 ```
 
+## 错误处理与降级策略
+
+| 场景 | 处理方式 |
+|------|----------|
+| DeepSeek API Key 无效（401） | 自动降级到关键词匹配，警告提示“API Key 已失效” |
+| LLM 超时（>25s） | 降级到关键词匹配，警告提示“LLM解析超时” |
+| LLM 返回非 JSON | 降级到关键词匹配 |
+| 指标未识别 | 依次尝试关键词→模糊匹配→指标库搜索→默认指标"revenue" |
+| 当前月份无数据 | 自动回退到数据库最新可用月份，并附加提示 |
+| 向量检索失败（ChromaDB 不可用） | 降级到 JSONL 文件本地哈希向量搜索 |
+| text2vec 模型加载失败 | 降级到 MD5 哈希向量（128维） |
+| 历史记录保存失败 | 不影响当前查询结果，静默失败 |
+
 ## 验收标准
 
-1. 输入"查询2024年5月江苏省营收"，返回柱状图或折线图
-2. 输入模糊问题（如"最近情况怎样"），返回低置信度警告
-3. 连续追问"换成浙江省呢"，系统能基于上下文正确查询
+1. 输入“查询2024年5月江苏省营收”，返回柱状图或折线图
+2. 输入模糊问题（如“最近情况怎样”），返回低置信度警告和默认指标结果
+3. 连续追问“换成浙江省呢”，系统能基于上下文正确查询
 4. 点击推荐问题，自动填入并发送
 5. 展开查询逻辑面板，显示 SQL 和指标信息
+6. 输入含错别字的指标名（如“营收入”），模糊匹配仍能识别为“营收”
+7. 输入含多省份的趋势对比（如“江苏和广东营收趋势对比”），快速路径直接返回多省份折线图
+8. DeepSeek API Key 失效时，系统仍能用关键词匹配返回结果，并显示降级警告
