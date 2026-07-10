@@ -28,12 +28,13 @@ void ApiClient::setToken(const QString& token)
 // 通用请求辅助方法
 // ============================================================
 void ApiClient::connectReplyHandlers(QNetworkReply* reply,
-                                     std::function<void(const ApiResponse&)> callback)
+                                     std::function<void(const ApiResponse&)> callback,
+                                     int timeoutMs)
 {
     // 超时定时器
     QTimer* timer = new QTimer(this);
     timer->setSingleShot(true);
-    timer->start(m_timeoutMs);
+    timer->start(timeoutMs > 0 ? timeoutMs : m_timeoutMs);
 
     connect(timer, &QTimer::timeout, this, [reply, timer, callback, this]() {
         reply->abort();
@@ -73,14 +74,15 @@ void ApiClient::connectReplyHandlers(QNetworkReply* reply,
 
 void ApiClient::postJson(const QString& path,
                          const QJsonObject& body,
-                         std::function<void(const ApiResponse&)> callback)
+                         std::function<void(const ApiResponse&)> callback,
+                         int timeoutMs)
 {
     RequestBuilder builder(m_baseUrl);
     builder.setPath(path).setJsonBody(body);
     if (!m_token.isEmpty()) builder.setAuthHeader(m_token);
     QNetworkRequest req = builder.build();
     QNetworkReply* reply = m_manager->post(req, builder.bodyBytes());
-    connectReplyHandlers(reply, callback);
+    connectReplyHandlers(reply, callback, timeoutMs);
 }
 
 void ApiClient::getJson(const QString& path,
@@ -279,8 +281,10 @@ void ApiClient::testIngestionSource(int id)
 
 void ApiClient::syncIngestionSource(int id)
 {
+    // 同步操作耗时较长，使用 120 秒超时
     postJson(Constants::Api::INGESTION_SOURCES + "/" + QString::number(id) + "/sync", {},
-             [this](const ApiResponse& r) { emit syncIngestionSourceFinished(r); });
+             [this](const ApiResponse& r) { emit syncIngestionSourceFinished(r); },
+             120000);
 }
 
 void ApiClient::getIngestionLogs(int sourceId, int limit)

@@ -272,26 +272,72 @@ def seed():
 
         # 数据接入源
         print("\n[附加] 创建数据接入源...")
+        # 公共列映射（源表和目标表字段相同）
+        std_mapping = {
+            'indicator_code': 'indicator_code',
+            'stat_period': 'stat_period',
+            'province_code': 'province_code',
+            'city_code': 'city_code',
+            'value': 'value',
+        }
+
         sources = [
-            IngestionSource(name="业务系统主库", db_type=DBType.mysql,
-                            host="10.0.1.100", port=3306,
-                            database_name="business_db", username="etl_user",
-                            status=SourceStatus.active,
-                            last_sync_time=datetime.now() - timedelta(hours=6)),
-            IngestionSource(name="财务核算系统", db_type=DBType.mysql,
-                            host="10.0.1.101", port=3306,
-                            database_name="finance_db", username="etl_user",
-                            status=SourceStatus.active,
-                            last_sync_time=datetime.now() - timedelta(hours=6)),
-            IngestionSource(name="网管数据采集", db_type=DBType.pg,
-                            host="10.0.2.50", port=5432,
-                            database_name="network_db", username="collector",
-                            status=SourceStatus.active,
-                            last_sync_time=datetime.now() - timedelta(hours=3)),
-            IngestionSource(name="外部数据API", db_type=DBType.rest,
-                            rest_url="https://api.example.com/v1/data",
-                            rest_headers={"Authorization": "Bearer xxx"},
-                            status=SourceStatus.inactive),
+            IngestionSource(
+                name="经营指标数据源", db_type=DBType.mysql,
+                host="localhost", port=3306,
+                database_name="business_analysis", username="root", password="root",
+                sync_config={
+                    'source_table': 'indicator_wide_table',
+                    'column_mapping': std_mapping,
+                    'query_filter': (
+                        "indicator_code LIKE 'reve%' OR indicator_code LIKE 'ebit%' "
+                        "OR indicator_code LIKE 'arpu%' OR indicator_code LIKE 'cust%' "
+                        "OR indicator_code LIKE 'chur%' OR indicator_code LIKE 'oper%' "
+                        "OR indicator_code LIKE 'cape%'"
+                    ),
+                },
+                status=SourceStatus.active,
+                last_sync_time=datetime.now() - timedelta(hours=6),
+            ),
+            IngestionSource(
+                name="财务分析数据源", db_type=DBType.mysql,
+                host="localhost", port=3306,
+                database_name="business_analysis", username="root", password="root",
+                sync_config={
+                    'source_table': 'indicator_wide_table',
+                    'column_mapping': std_mapping,
+                    'query_filter': (
+                        "indicator_code LIKE 'comp%' OR indicator_code LIKE 'new\\_%' "
+                        "OR indicator_code LIKE 'onli%' OR indicator_code LIKE 'nps\\_%' "
+                        "OR indicator_code LIKE 'user%' OR indicator_code LIKE 'traf%'"
+                    ),
+                },
+                status=SourceStatus.active,
+                last_sync_time=datetime.now() - timedelta(hours=6),
+            ),
+            IngestionSource(
+                name="网络质量数据源", db_type=DBType.mysql,
+                host="localhost", port=3306,
+                database_name="business_analysis", username="root", password="root",
+                sync_config={
+                    'source_table': 'indicator_wide_table',
+                    'column_mapping': std_mapping,
+                    'query_filter': (
+                        "indicator_code LIKE '4g\\_%' OR indicator_code LIKE '5g\\_%' "
+                        "OR indicator_code LIKE 'broa%' OR indicator_code LIKE 'faul%' "
+                        "OR indicator_code LIKE 'iot\\_%' OR indicator_code LIKE 'iptv%' "
+                        "OR indicator_code LIKE 'net\\_%' OR indicator_code LIKE 'netw%'"
+                    ),
+                },
+                status=SourceStatus.active,
+                last_sync_time=datetime.now() - timedelta(hours=3),
+            ),
+            IngestionSource(
+                name="外部REST接口", db_type=DBType.rest,
+                rest_url="https://api.example.com/v1/data",
+                rest_headers={"Authorization": "Bearer xxx"},
+                status=SourceStatus.inactive,
+            ),
         ]
         session.add_all(sources)
         session.commit()

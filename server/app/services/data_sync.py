@@ -37,10 +37,17 @@ def _build_source_connection_url(source: IngestionSource) -> str:
         else source.db_type
     )
     driver = driver_map.get(db_type, "mysql+pymysql")
-    return (
-        f"{driver}://{source.username}:{source.password}"
-        f"@{source.host}:{source.port}/{source.database_name}"
-    )
+    # 支持空密码连接
+    if source.password:
+        return (
+            f"{driver}://{source.username}:{source.password}"
+            f"@{source.host}:{source.port}/{source.database_name}"
+        )
+    else:
+        return (
+            f"{driver}://{source.username}"
+            f"@{source.host}:{source.port}/{source.database_name}"
+        )
 
 
 # ============================================================

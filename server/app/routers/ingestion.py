@@ -170,7 +170,11 @@ def _test_db_connection(source: IngestionSource, db_type: str):
         "pg": "postgresql+psycopg2",
     }
     driver = driver_map.get(db_type, "mysql+pymysql")
-    url = f"{driver}://{source.username}:{source.password}@{source.host}:{source.port}/{source.database_name}"
+    # 支持空密码连接
+    if source.password:
+        url = f"{driver}://{source.username}:{source.password}@{source.host}:{source.port}/{source.database_name}"
+    else:
+        url = f"{driver}://{source.username}@{source.host}:{source.port}/{source.database_name}"
     engine = sa_create_engine(url, pool_pre_ping=True)
     with engine.connect() as conn:
         conn.execute(source.__class__.__table__.select().limit(0) if False else __import__("sqlalchemy").text("SELECT 1"))

@@ -452,7 +452,7 @@ void IngestionPage::onSyncSourceFinished(const ApiResponse& response)
         QString status = data["status"].toString();
         QString message = data["message"].toString();
 
-        if (status == "completed") {
+        if (status == "success" || status == "completed") {
             m_statusLabel->setStyleSheet("color:#10B981;");
             m_statusLabel->setText("✓ 同步成功：" + message);
         } else {

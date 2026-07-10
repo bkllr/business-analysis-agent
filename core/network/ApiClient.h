@@ -104,7 +104,8 @@ private:
     // 通用 POST 请求
     void postJson(const QString& path,
                   const QJsonObject& body,
-                  std::function<void(const ApiResponse&)> callback);
+                  std::function<void(const ApiResponse&)> callback,
+                  int timeoutMs = 0);
 
     // 通用 GET 请求
     void getJson(const QString& path,
@@ -122,7 +123,8 @@ private:
 
     // 处理 reply 超时和错误
     void connectReplyHandlers(QNetworkReply* reply,
-                              std::function<void(const ApiResponse&)> callback);
+                              std::function<void(const ApiResponse&)> callback,
+                              int timeoutMs = 0);
 
     QNetworkAccessManager* m_manager;
     QString                m_baseUrl;
